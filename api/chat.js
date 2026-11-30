@@ -5,6 +5,7 @@
 // растущая история диалога) без каких-либо доп. настроек в коде, в отличие от Anthropic.
 // Env: DEEPSEEK_API_KEY, [KV_REST_API_URL|UPSTASH_REDIS_REST_URL], [KV_REST_API_TOKEN|UPSTASH_REDIS_REST_TOKEN], DASHBOARD_PASSWORD
 
+import { bossAuth } from './_auth.js';
 const MODEL = 'deepseek-v4-pro'; // качество ближе к Sonnet, чем у deepseek-v4-flash, но всё равно в разы дешевле Claude
 
 const SYSTEM_PROMPT = `Ты — Sagi HR-агент: специализированный HR + Sales Enablement ИИ-агент полного цикла для компании Sagi (B2B SaaS, loyalty-платформа, sagi.kz) в сегменте B2B МСБ.
@@ -290,7 +291,7 @@ export default async function handler(req, res) {
     // баллы по всем сразу, а не по одному человеку, который и так знает свои данные.
     if (body?.action === 'statsAll') {
       const PASS2 = process.env.DASHBOARD_PASSWORD || '';
-      if (!PASS2 || dashPass !== PASS2) { res.status(200).json({ ok: false, error: 'Неверный пароль РОПа' }); return; }
+      if (!(await bossAuth(dashPass))) { res.status(200).json({ ok: false, error: 'Неверный пароль РОПа' }); return; }
       const all = await loadEvents();
       res.status(200).json({ ok: true, stats: aggregate(all) });
       return;
@@ -310,7 +311,7 @@ export default async function handler(req, res) {
     const PASS = process.env.DASHBOARD_PASSWORD || '';
     let dataBlock = '';
     if (isDashboard) {
-      if (PASS && dashPass !== PASS) {
+      if (PASS && !(await bossAuth(dashPass))) {
         res.status(200).json({
           reply: '🔒 Доступ к дешборду — только для руководителя.\n\nВведите **пароль РОПа** в поле ниже и отправьте.',
           needPassword: true,

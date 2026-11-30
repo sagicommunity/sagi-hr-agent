@@ -370,11 +370,11 @@
   <section id="screen-boss-login" class="hidden">
     <div class="authbox card">
       <div class="sectitle" style="margin-top:0">Вход для руководителя</div>
-      <div class="sub" style="margin-bottom:18px">Доступ к данным сотрудников и найму. Логин admin, пароль — тот же, что у дашборда РОПа.</div>
+      <div class="sub" style="margin-bottom:18px">Доступ к данным сотрудников и найму. Логин и пароль выдаёт владелец.</div>
       <div class="err" id="bossErr"></div>
       <label>Логин</label>
-      <input id="f-boss-login" placeholder="admin" maxlength="40" autocomplete="username" value="admin" />
-      <label>Пароль руководителя</label>
+      <input id="f-boss-login" placeholder="Ваш логин" maxlength="40" autocomplete="username" value="" />
+      <label>Пароль</label>
       <input id="f-boss" type="password" placeholder="••••••" maxlength="40" />
       <button class="btn" id="bossSubmit">Войти</button>
       <div class="switchline" style="margin-top:14px"><a id="bossBack">← Назад к выбору роли</a></div>
@@ -521,6 +521,7 @@
         <button class="bnItem" data-tab="onboarding"><span class="ic">✅</span>Адаптация новичков</button>
         <button class="bnItem" data-tab="training"><span class="ic">📚</span>Материалы обучения</button>
         <button class="bnItem" data-tab="analytics"><span class="ic">📊</span>Аналитика</button>
+        <button class="bnItem hidden" id="bnLeaders" data-tab="leaders"><span class="ic">🔑</span>Руководители</button>
         <button class="bnItem" data-tab="my"><span class="ic">📞</span>Мои кандидаты</button>
         <button class="bnItem" data-tab="rop"><span class="ic">🎯</span>Статистика найма</button>
         <button class="bnItem" data-tab="checklist"><span class="ic">📋</span>Чек-лист оценки</button>
@@ -570,6 +571,19 @@
           <iframe class="accFrame" id="frame-analytics" data-src="/analytics.html?embed=1" title="Аналитика найма"></iframe>
         </div>
 
+        <div class="bossPane" data-pane="leaders">
+          <div class="sectitle" style="margin-top:0">🔑 Руководители: доступы</div>
+          <div class="sub" style="margin:2px 0 12px">Здесь вы выдаёте и отзываете доступ. Каждый РОП входит под своим логином и паролем (кнопка «Руководитель» на главной). Ваш логин admin виден только вам. Имя из этого списка подставляется в комментарии и в «Мои кандидаты».</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+            <input id="ldName" placeholder="Имя Фамилия (как в статистике, напр. Яна Морозова)" style="flex:1;min-width:240px" />
+            <input id="ldLogin" placeholder="логин (латиницей)" maxlength="30" style="width:170px" />
+            <input id="ldPass" placeholder="пароль, от 6 символов" maxlength="60" style="width:190px" />
+            <button class="btn sec small" id="ldGen" style="width:auto" title="Сгенерировать пароль">🎲</button>
+            <button class="btn small" id="ldCreate" style="width:auto">Создать доступ</button>
+          </div>
+          <div id="ldCred" class="card" style="display:none;margin-bottom:12px"></div>
+          <div id="ldTable" style="overflow:auto"></div>
+        </div>
         <div class="bossPane" data-pane="my">
           <div class="sectitle" style="margin-top:0">📞 Мои кандидаты</div>
           <div class="sub" style="margin:2px 0 12px">Ваша рабочая таблица вместо Google-таблицы: статус, комментарий и задача прямо здесь. Всё сразу попадает в статистику.</div>
@@ -968,11 +982,12 @@ $('#authSubmit').onclick=async()=>{
   // получал ошибку. Теперь логин admin в этой форме сразу пробует вход руководителя; если пароль не
   // руководителя — идём обычным путём (вдруг у кого-то из сотрудников такой логин).
   if(authMode==='login' && login.trim().toLowerCase()==='admin'){
-    const b=await api({action:'list', password:pass});
+    const lg=await api({action:'bossLogin', login:'admin', password:pass});
+    const b=lg.ok?await api({action:'list', password:lg.token}):{ok:false};
     if(b.ok){
       btn.disabled=false; btn.textContent=old;
       $('#f-login').value=$('#f-pass').value='';
-      BOSS_PW=pass; localStorage.setItem(BOSS_PW_KEY, pass); renderBoss(b.users); return;
+      BOSS_PW=lg.token; localStorage.setItem(BOSS_PW_KEY, lg.token); renderBoss(b.users); return;
     }
   }
   const res = authMode==='register'
@@ -988,13 +1003,17 @@ $('#authSubmit').onclick=async()=>{
 /* ---- BOSS ---- */
 $('#bossSubmit').onclick=async()=>{
   const pw=$('#f-boss').value;
-  const bl=($('#f-boss-login')?$('#f-boss-login').value:'admin').trim().toLowerCase();
-  if(bl!=='admin'){ const e=$('#bossErr'); e.textContent='Неверный логин руководителя (логин: admin)'; e.style.display='block'; return; }
+  const bl=($('#f-boss-login')?$('#f-boss-login').value:'').trim().toLowerCase();
   const btn=$('#bossSubmit'), old=btn.textContent; btn.disabled=true; btn.textContent='Подождите…';
-  const res=await api({action:'list', password:pw});
+  const showErr=m=>{ const e=$('#bossErr'); e.textContent=m; e.style.display='block'; };
+  const lg=await api({action:'bossLogin', login:bl, password:pw});
+  if(!lg.ok){ btn.disabled=false; btn.textContent=old; showErr(lg.error||'Неверный логин или пароль'); return; }
+  const res=await api({action:'list', password:lg.token});
   btn.disabled=false; btn.textContent=old;
-  if(!res.ok){ const e=$('#bossErr'); e.textContent=res.error||'Ошибка'; e.style.display='block'; return; }
-  BOSS_PW=pw; localStorage.setItem(BOSS_PW_KEY, pw); renderBoss(res.users);
+  if(!res.ok){ showErr(res.error||'Ошибка'); return; }
+  BOSS_PW=lg.token; localStorage.setItem(BOSS_PW_KEY, lg.token);
+  if(lg.role==='leader') cmRememberName(lg.name);
+  renderBoss(res.users);
 };
 
 /* ---- CABINET ---- */
@@ -1369,6 +1388,7 @@ function renderBoss(users, skipStatsFetch){
   users=users||[];
   LAST_BOSS_USERS=users;
   BOSS_USERS={}; users.forEach(u=>{ BOSS_USERS[u.login]=u; });
+  try{ const nb=$('#bnLeaders'); if(nb) nb.classList.toggle('hidden', !!(BOSS_PW && String(BOSS_PW).indexOf('L.')===0)); }catch(e){}
   try{ if(document.querySelector('.bossPane[data-pane="rop"].active')) ropRender(); if(document.querySelector('.bossPane[data-pane="my"].active')) myRender(false); }catch(e){}
   $('#whoChip').classList.remove('hidden'); $('#whoChip').innerHTML='🎯 <b>Руководитель</b>';
   $('#logoutBtn').classList.remove('hidden');
@@ -1736,6 +1756,7 @@ function selectBossTab(tab){
   if(tab==='wa') renderWaPane(); else waStopPoll();
   if(tab==='rop') ropRender();
   if(tab==='my') myRender(true);
+  if(tab==='leaders') ldRender();
   scheduleViewportSlice();
   // 2026-09-28, Sagi: «тяжело ориентироваться». Запоминаем раздел в адресе (#pipeline) — после
   // обновления страницы остаёшься там же; и если меню ушло вверх за экран (долистал таблицу), при
@@ -2135,6 +2156,28 @@ function taskTagHtml(c){
   const over=t.dueAt<Date.now();
   return '<div><span class="taskTag'+(over?' over':'')+'" title="'+esc(t.text)+'">⏰ '+esc(fmtDue(t.dueAt))+(over?' · просрочено':'')+' · '+esc(t.text.slice(0,24))+'</span></div>';
 }
+/* ---- Руководители: личные доступы (2026-11-30) ---- */
+function ldGen(){ const a='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s=''; crypto.getRandomValues(new Uint32Array(10)).forEach(x=>{ s+=a[x%a.length]; }); return s; }
+function ldShowCred(login,pw,title){
+  const box=$('#ldCred'); box.style.display='block';
+  box.innerHTML='<div style="font-weight:700;margin-bottom:6px">'+esc(title)+'</div><div>Сайт: <b>hr.sagibonus.com</b> → «Руководитель»</div><div>Логин: <b>'+esc(login)+'</b> &nbsp; Пароль: <b>'+esc(pw)+'</b></div><div class="sub" style="margin:6px 0">Пароль показывается один раз — отправьте его человеку сейчас.</div><button class="btn sec small" id="ldCopy" style="width:auto">Скопировать</button>';
+  $('#ldCopy').onclick=async()=>{ try{ await navigator.clipboard.writeText('hr.sagibonus.com → Руководитель\nЛогин: '+login+'\nПароль: '+pw); $('#ldCopy').textContent='Скопировано ✓'; }catch(e){} };
+}
+async function ldRender(){
+  const wrap=$('#ldTable'); if(!wrap) return;
+  const d=await api({action:'leaderList',password:BOSS_PW});
+  if(!d.ok){ wrap.innerHTML='<div class="sub">'+esc(d.error||'Недоступно')+'</div>'; return; }
+  wrap.innerHTML=d.items.length?'<table><thead><tr><th>Имя</th><th>Логин</th><th>Создан</th><th>Последний вход</th><th></th></tr></thead><tbody>'+d.items.map(l=>'<tr><td><b>'+esc(l.name)+'</b></td><td>'+esc(l.login)+'</td><td class="cNowrap">'+(l.createdAt?fmtDM(l.createdAt):'—')+'</td><td class="cNowrap">'+(l.lastLoginAt?fmtDMT(l.lastLoginAt):'ещё не входил')+'</td><td class="cNowrap"><button class="btn sec small ldPw" data-l="'+esc(l.login)+'" style="width:auto">🔑 Новый пароль</button> <button class="btn sec small ldDel" data-l="'+esc(l.login)+'" data-n="'+esc(l.name)+'" style="width:auto;color:#ff6b6b;border-color:#ff6b6b">🗑 Отключить</button></td></tr>').join('')+'</tbody></table>':'<div class="sub">Пока нет ни одного руководителя. Создайте доступ выше.</div>';
+  wrap.querySelectorAll('.ldPw').forEach(b=>b.onclick=async()=>{ const np=prompt('Новый пароль для «'+b.dataset.l+'» (от 6 символов). Оставьте пустым — сгенерировать:',''); if(np===null) return; const pw=np.trim()||ldGen(); const r=await api({action:'leaderSetPassword',password:BOSS_PW,login:b.dataset.l,newPassword:pw}); if(!r.ok){ alert(r.error||'Ошибка'); return; } ldShowCred(b.dataset.l,pw,'Новый пароль для '+r.name+' (старый и все входы отключены)'); });
+  wrap.querySelectorAll('.ldDel').forEach(b=>b.onclick=async()=>{ if(!confirm('Отключить доступ «'+b.dataset.n+'»? Он сразу потеряет вход.')) return; const r=await api({action:'leaderDelete',password:BOSS_PW,login:b.dataset.l}); if(!r.ok){ alert(r.error||'Ошибка'); return; } ldRender(); });
+}
+if($('#ldGen')) $('#ldGen').onclick=()=>{ $('#ldPass').value=ldGen(); };
+if($('#ldCreate')) $('#ldCreate').onclick=async()=>{
+  const name=$('#ldName').value.trim(), login=$('#ldLogin').value.trim().toLowerCase(), pw=$('#ldPass').value.trim()||ldGen();
+  const r=await api({action:'leaderCreate',password:BOSS_PW,name:name,login:login,newPassword:pw});
+  if(!r.ok){ alert(r.error||'Ошибка'); return; }
+  $('#ldName').value=$('#ldLogin').value=$('#ldPass').value=''; ldShowCred(login,pw,'Доступ создан: '+name); ldRender();
+};
 /* ---- Мои кандидаты + продуктивность РОПов + тема (2026-11-18) ---- */
 var MY_ST=['Ждём ответа','Изучает материал','Обучение','Доступ к CRM','Стажировка','Жду ответ','Перестал(а) отвечать','Отказ','Вышел'];
 var MY_REASONS=['Не устроил оклад','Совмещает с другой работой','Не готов(а) к холодным звонкам','Не то, что искал(а)','Учёба / семья','Нашёл(а) другую работу','Другое'];

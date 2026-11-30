@@ -2,6 +2,7 @@
 // POST { action: 'export'|'clear', password, scope?: 'test'|'all', period?: 'week'|'month'|'all' }
 // Защищено DASHBOARD_PASSWORD. Данные — в Redis (Upstash), ключ hr:events.
 
+import { bossAuth } from './_auth.js';
 const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
 const R_TOK = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
 const EVENTS_KEY = 'hr:events';
@@ -64,7 +65,7 @@ export default async function handler(req, res) {
     if (typeof body === 'string') body = JSON.parse(body);
     const PASS = process.env.DASHBOARD_PASSWORD || '';
     const password = (body?.password || '').toString();
-    if (!PASS || password !== PASS) { res.status(403).json({ error: 'Неверный пароль РОПа' }); return; }
+    if (!(await bossAuth(password))) { res.status(403).json({ error: 'Неверный пароль РОПа' }); return; }
     if (!R_URL || !R_TOK) { res.status(500).json({ error: 'Хранилище не подключено' }); return; }
 
     const action = body?.action;

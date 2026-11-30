@@ -26,6 +26,7 @@
 
 import crypto from 'crypto';
 
+import { bossAuth } from './_auth.js';
 const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
 const R_TOK = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
 const HKEY = 'hr:onboarding';
@@ -334,7 +335,7 @@ export default async function handler(req, res) {
 
     if (action === 'list') {
       const PASS = process.env.DASHBOARD_PASSWORD || '';
-      if (!PASS || (body?.password || '') !== PASS) { res.status(403).json({ error: 'Неверный пароль' }); return; }
+      if (!(await bossAuth(body?.password))) { res.status(403).json({ error: 'Неверный пароль' }); return; }
       const loaded = await loadAll();
       // Статус договора всегда свежий (из hr:contract), а не из последнего сохранённого
       // чек-листа — стажёр мог подписать договор и не заходить в onboarding.html после этого.
@@ -433,7 +434,7 @@ export default async function handler(req, res) {
 
     if (action === 'contract_list') {
       const PASS = process.env.DASHBOARD_PASSWORD || '';
-      if (!PASS || (body?.password || '') !== PASS) { res.status(403).json({ error: 'Неверный пароль' }); return; }
+      if (!(await bossAuth(body?.password))) { res.status(403).json({ error: 'Неверный пароль' }); return; }
       const all = await loadAllContracts();
       all.sort((a, b) => (b.signedAt || 0) - (a.signedAt || 0));
       res.status(200).json({ ok: true, items: all, roleLabels: ROLE_LABEL });

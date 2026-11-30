@@ -2,6 +2,7 @@
 // POST { action, password, ... }. Защищено DASHBOARD_PASSWORD. Данные — Redis list hr:candidates.
 // actions: 'list' | 'add' | 'stage' | 'delete' | 'hhFunnel'
 
+import { bossAuth } from './_auth.js';
 const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
 const R_TOK = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
 const CAND_KEY = 'hr:candidates';
@@ -205,7 +206,7 @@ export default async function handler(req, res) {
     let body = req.body;
     if (typeof body === 'string') body = JSON.parse(body);
     const PASS = process.env.DASHBOARD_PASSWORD || '';
-    if (!PASS || (body?.password || '') !== PASS) { res.status(403).json({ error: 'Неверный пароль РОПа' }); return; }
+    if (!(await bossAuth(body?.password))) { res.status(403).json({ error: 'Неверный пароль РОПа' }); return; }
     if (!R_URL || !R_TOK) { res.status(500).json({ error: 'Хранилище не подключено' }); return; }
 
     const action = body?.action;

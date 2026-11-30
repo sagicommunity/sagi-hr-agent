@@ -12,6 +12,7 @@
 //   save   { password, id, title, desc, content, quiz } -> { ok, item } — сохраняет правку одного модуля
 //   reset  { password, id }                     -> { ok } — удаляет правку, модуль возвращается к дефолту из lessons.js
 
+import { bossAuth } from './_auth.js';
 const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
 const R_TOK = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
 const HKEY = 'hr:lessons';
@@ -64,7 +65,7 @@ export default async function handler(req, res) {
     }
 
     const PASS = process.env.DASHBOARD_PASSWORD || '';
-    const passOk = !!PASS && (body?.password || '') === PASS;
+    const passOk = !!(await bossAuth(body?.password));
 
     if (action === 'list') {
       if (!passOk) { res.status(403).json({ error: 'Неверный пароль' }); return; }

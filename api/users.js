@@ -18,6 +18,7 @@
 //            (это же экран РОПа, а не самого стажёра) — например, если стажёр забыл пароль
 
 import crypto from 'crypto';
+import { bossAuth, leaderGet, leaderPut, leaderKey, makeSalt, makeSecret, hashPassword, safeEq, rds } from './_auth.js';
 
 const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
 const R_TOK = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
@@ -87,10 +88,10 @@ function safe(u) {
 // по просьбе Sagi — нужен способ пометить «не подходит» с комментарием (пример: стажёр оказался
 // несовершеннолетним, 17 лет/11 класс), не удаляя аккаунт и не путая это со сменой role.
 const HIRE_STATUSES = ['Активен', 'Не подходит', 'Не выходит на связь', 'На паузе', 'Уволен', 'Ушёл сам'];
-function checkBoss(body, res) {
-  const PASS = process.env.DASHBOARD_PASSWORD || '';
-  if (!PASS || (body.password || '').toString() !== PASS) { res.status(403).json({ error: 'Неверный пароль руководителя' }); return false; }
-  return true;
+async function checkBoss(body, res) {
+  if (await bossAuth(body.password)) return true;
+  res.status(403).json({ error: 'Неверный пароль руководителя' });
+  return false;
 }
 
 // 2026-08-17, по указанию Sagi: «ответы, которые кандидаты отвечают нам на вопросы, их нужно
@@ -328,7 +329,7 @@ export default async function handler(req, res) {
 
     // ── СПИСОК ДЛЯ РУКОВОДИТЕЛЯ ──
     if (action === 'list') {
-      if (!checkBoss(body, res)) return;
+      if (!(await checkBoss(body, res))) return;
       const logins = await redis(['SMEMBERS', 'hr:users']);
       const arr = Array.isArray(logins) ? logins : [];
       const users = [];
@@ -343,7 +344,7 @@ export default async function handler(req, res) {
 
     // ── УДАЛЕНИЕ (только руководитель, например тестовые/дублирующие аккаунты) ──
     if (action === 'delete') {
-      if (!checkBoss(body, res)) return;
+      if (!(await checkBoss(body, res))) return;
       const login = norm(body.login);
       if (!login) { res.status(400).json({ error: 'login required' }); return; }
       await redis(['DEL', uKey(login)]);
@@ -355,7 +356,7 @@ export default async function handler(req, res) {
     // ── РУЧНОЕ РЕДАКТИРОВАНИЕ КОНТАКТА (только руководитель) — например, если сотрудник
     // зарегистрировался не по персональной ссылке из hh.kz и телефон нужно вписать вручную ──
     if (action === 'setContact') {
-      if (!checkBoss(body, res)) return;
+      if (!(await checkBoss(body, res))) return;
       const login = norm(body.login);
       const u = await getUser(login);
       if (!u) { res.status(404).json({ error: 'Пользователь не найден' }); return; }
@@ -369,7 +370,7 @@ export default async function handler(req, res) {
     // связал стажёра с наставником лично (звонок/WhatsApp), без автоматического уведомления,
     // чтобы избежать дублирующего сообщения от бота ──
     if (action === 'setMentor') {
-      if (!checkBoss(body, res)) return;
+      if (!(await checkBoss(body, res))) return;
       const login = norm(body.login);
       const u = await getUser(login);
       if (!u) { res.status(404).json({ error: 'Пользователь не найден' }); return; }
@@ -388,7 +389,7 @@ export default async function handler(req, res) {
     // панели руководителя с «Стажёр» на «Менеджер». Можно и обратно перевести в 'trainee',
     // если понадобится (role передаётся явно).
     if (action === 'setRole') {
-      if (!checkBoss(body, res)) return;
+      if (!(await checkBoss(body, res))) return;
       const login = norm(body.login);
       const role = body.role === 'trainee' ? 'trainee' : (body.role === 'manager' ? 'manager' : null);
       if (!role) { res.status(400).json({ error: 'role должен быть manager или trainee' }); return; }
@@ -401,10 +402,60 @@ export default async function handler(req, res) {
       return;
     }
 
+    // ── ЛИЧНЫЕ ДОСТУПЫ РУКОВОДИТЕЛЕЙ (2026-11-30). Вход: bossLogin; управление — только владелец.
+    if (action === 'bossLogin') {
+      const login = norm(body.login), pw = (body.password || '').toString();
+      const PASS = process.env.DASHBOARD_PASSWORD || '';
+      if (login === 'admin') {
+        if (PASS && safeEq(pw, PASS)) { res.status(200).json({ ok: true, role: 'owner', name: 'Владелец', token: PASS }); return; }
+        res.status(403).json({ error: 'Неверный логин или пароль' }); return;
+      }
+      const failKey = 'hr:leaderfail:' + login;
+      const fails = Number(await rds(['GET', failKey])) || 0;
+      if (fails >= 10) { res.status(429).json({ error: 'Слишком много попыток, подождите 15 минут' }); return; }
+      const l = login ? await leaderGet(login) : null;
+      if (!l || l.disabled || !safeEq(hashPassword(l.salt, pw), l.hash)) {
+        await rds(['INCR', failKey]); await rds(['EXPIRE', failKey, 900]);
+        res.status(403).json({ error: 'Неверный логин или пароль' }); return;
+      }
+      l.lastLoginAt = Date.now(); await leaderPut(l);
+      res.status(200).json({ ok: true, role: 'leader', name: l.name, token: 'L.' + l.login + '.' + l.secret });
+      return;
+    }
+    if (action === 'leaderList' || action === 'leaderCreate' || action === 'leaderSetPassword' || action === 'leaderDelete') {
+      const who = await bossAuth(body.password);
+      if (!who || who.role !== 'owner') { res.status(403).json({ error: 'Только владелец может управлять доступами' }); return; }
+      if (action === 'leaderList') {
+        const logins = (await rds(['SMEMBERS', 'hr:leaders'])) || [];
+        const vals = logins.length ? ((await rds(['MGET', ...logins.map(leaderKey)])) || []) : [];
+        const items = vals.map(v => { try { return JSON.parse(v); } catch (e) { return null; } }).filter(Boolean)
+          .map(l => ({ login: l.login, name: l.name, createdAt: l.createdAt || null, lastLoginAt: l.lastLoginAt || null }));
+        res.status(200).json({ ok: true, items }); return;
+      }
+      const login = norm(body.login);
+      if (!/^[a-z0-9_-]{3,30}$/.test(login) || login === 'admin') { res.status(400).json({ error: 'Логин: 3–30 символов, латиница, цифры, _ и -' }); return; }
+      if (action === 'leaderDelete') {
+        await rds(['DEL', leaderKey(login)]); await rds(['SREM', 'hr:leaders', login]);
+        res.status(200).json({ ok: true }); return;
+      }
+      const pw = (body.newPassword || '').toString();
+      if (pw.length < 6 || pw.length > 60) { res.status(400).json({ error: 'Пароль: от 6 до 60 символов' }); return; }
+      let l = await leaderGet(login);
+      if (action === 'leaderCreate') {
+        if (l) { res.status(409).json({ error: 'Такой логин уже есть' }); return; }
+        const name = (body.name || '').toString().trim().slice(0, 60);
+        if (!name) { res.status(400).json({ error: 'Укажите имя и фамилию' }); return; }
+        l = { login, name, createdAt: Date.now() };
+      } else if (!l) { res.status(404).json({ error: 'Руководитель не найден' }); return; }
+      l.salt = makeSalt(); l.hash = hashPassword(l.salt, pw); l.secret = makeSecret(); // новый секрет = выход со всех устройств
+      await leaderPut(l);
+      res.status(200).json({ ok: true, login, name: l.name }); return;
+    }
+
     // ── РОП / комментарии / задачи по зарегистрированному сотруднику (2026-11-17, Sagi: «у Яны нет
     // возможности закреплять сотрудников за собой»). Те же поля, что у кандидатов в api/pipeline.js.
     if (action === 'crm') {
-      if (!checkBoss(body, res)) return;
+      if (!(await checkBoss(body, res))) return;
       const login = norm(body.login);
       const u = await getUser(login);
       if (!u) { res.status(404).json({ error: 'Пользователь не найден' }); return; }
@@ -449,7 +500,7 @@ export default async function handler(req, res) {
     // ── СТАТУС СОТРУДНИКА/СТАЖЁРА (только руководитель, 2026-08-18) — например «Не подходит»
     // с комментарием-причиной (несовершеннолетний и т.п.), не трогая role и не удаляя аккаунт.
     if (action === 'setStatus') {
-      if (!checkBoss(body, res)) return;
+      if (!(await checkBoss(body, res))) return;
       const login = norm(body.login);
       const status = (body.status || '').toString().trim();
       if (!HIRE_STATUSES.includes(status)) { res.status(400).json({ error: 'status должен быть одним из: ' + HIRE_STATUSES.join(', ') }); return; }
@@ -472,7 +523,7 @@ export default async function handler(req, res) {
     // переносим оба, иначе прогресс по чек-листу и вся история тренировок «потеряются» под старым
     // логином, хотя по факту никуда не делись.
     if (action === 'setLogin') {
-      if (!checkBoss(body, res)) return;
+      if (!(await checkBoss(body, res))) return;
       const oldLogin = norm(body.login);
       const newLogin = norm(body.newLogin).slice(0, 60);
       if (!oldLogin || !newLogin) { res.status(400).json({ error: 'login и newLogin обязательны' }); return; }
@@ -521,7 +572,7 @@ export default async function handler(req, res) {
     // обнуляем, чтобы уже открытая сессия на телефоне стажёра сразу потребовала новый пароль,
     // а не продолжала молча работать по старому.
     if (action === 'setPassword') {
-      if (!checkBoss(body, res)) return;
+      if (!(await checkBoss(body, res))) return;
       const login = norm(body.login);
       const newPassword = (body.newPassword || '').toString();
       if (newPassword.length < 4) { res.status(400).json({ error: 'Пароль слишком короткий (мин. 4 символа)' }); return; }
@@ -540,7 +591,7 @@ export default async function handler(req, res) {
     // существующие карточки стажёров, зарегистрированных до того, как это стало сохраняться
     // автоматически при регистрации. Безопасно вызывать повторно (пропускает у кого уже есть).
     if (action === 'backfillIntake') {
-      if (!checkBoss(body, res)) return;
+      if (!(await checkBoss(body, res))) return;
       const logins = (await redis(['SMEMBERS', 'hr:users'])) || [];
       let updated = 0, skipped = 0, notFound = 0;
       const names = [];
