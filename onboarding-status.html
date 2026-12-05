@@ -93,7 +93,15 @@
   .modal .mitem.yes .ic{color:var(--brand)}
   .modal .mitem.no .ic{color:var(--faint)}
   @media(max-width:600px){.crow{flex-direction:column;align-items:flex-start}.pct{align-self:flex-start}}
+
+  :root[data-theme="light"]{--bg:#f3f6fa;--panel:#ffffff;--panel-2:#eef2f7;--panel-solid:#ffffff;--line:rgba(15,23,42,.12);--line-2:rgba(15,23,42,.24);--text:#14202c;--muted:#566578;--faint:#8794a6;--brand:#0e9f6e;--brand-2:#0a7d57;--brand-ink:#ffffff;--blue:#1d5fae;--warn:#a86a0a;--danger:#c0392b;--bad:#c0392b}
+  :root[data-theme="light"] body{background:var(--bg)}
+  :root[data-theme="light"] header{background:rgba(255,255,255,.92)}
+  :root[data-theme="light"] input,:root[data-theme="light"] select,:root[data-theme="light"] textarea{background:#fff;color:var(--text)}
+  :root[data-theme="light"] table th{color:var(--muted)}
 </style>
+<script>try{var __t=localStorage.getItem('sagiHR_theme');if(__t)document.documentElement.setAttribute('data-theme',__t)}catch(e){}
+window.addEventListener('storage',function(e){if(e.key==='sagiHR_theme')document.documentElement.setAttribute('data-theme',e.newValue||'dark')});</script>
 </head>
 <body>
 <script>
