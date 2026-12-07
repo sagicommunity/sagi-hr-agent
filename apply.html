@@ -513,6 +513,7 @@ form.addEventListener('submit', async e => {
     $('#resultView').style.display = 'block';
     const msgText = d.message || 'Мы рассмотрим ваш отклик и свяжемся с вами по указанному контакту в ближайшее время. Спасибо за интерес к Sagi!';
     $('#resultText').innerHTML = linkify(escHtml(msgText));
+    if (d.trainingUrl) $('#resultCta').href = d.trainingUrl;
     $('#resultCta').style.display = d.trainingCta ? 'block' : 'none';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch (ex) {

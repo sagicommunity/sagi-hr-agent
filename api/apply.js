@@ -11,6 +11,7 @@ const R_TOK = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TO
 const CAND_KEY = 'hr:candidates';
 
 import { sendWA, HR_WA, extractPhone } from './_wa.js';
+import { randomBytes } from 'crypto';
 
 async function redis(cmd) {
   if (!R_URL || !R_TOK) return null;
@@ -180,6 +181,67 @@ async function notifyTelegram(rec) {
   } catch (e) {}
 }
 
+
+// 2026-12-07, по указанию Sagi: новый короткий путь обучения (learn.html) по личной ссылке без
+// регистрации. Токен создаётся при отправке анкеты; ключ hr:lt:<token> хранит {id, name, step, ...}.
+// Прогресс (какой экран пройден) сохраняется здесь, чтобы кандидат мог вернуться по той же ссылке.
+// Эти действия живут в apply.js, а не в новой функции, чтобы не превысить лимит serverless-функций.
+const LEARN_LAST = 11;
+const LEARN_TTL = 60 * 60 * 24 * 180;
+function learnKey(t) { return 'hr:lt:' + t; }
+function validToken(t) { return typeof t === 'string' && /^[A-Za-z0-9_-]{8,32}$/.test(t); }
+
+async function patchCandidate(id, fn) {
+  if (!id) return null;
+  const raw = await redis(['LRANGE', CAND_KEY, 0, -1]);
+  if (!Array.isArray(raw)) return null;
+  for (let i = 0; i < raw.length; i++) {
+    let rec; try { rec = JSON.parse(raw[i]); } catch (e) { continue; }
+    if (rec && rec.id === id) {
+      const patch = fn(rec);
+      if (!patch) return rec;
+      const updated = { ...rec, ...patch, id: rec.id };
+      await redis(['LSET', CAND_KEY, i, JSON.stringify(updated)]);
+      return updated;
+    }
+  }
+  return null;
+}
+
+async function handleLearn(body, res) {
+  const t = (body?.t || '').toString();
+  if (!validToken(t)) { res.status(200).json({ ok: false }); return; }
+  const raw = await redis(['GET', learnKey(t)]);
+  let st = null; try { st = raw ? JSON.parse(raw) : null; } catch (e) {}
+  if (!st) { res.status(200).json({ ok: false }); return; }
+  if (body.action === 'learnGet') { res.status(200).json({ ok: true, name: st.name || '', step: st.step || 0 }); return; }
+  // learnStep
+  const step = Math.floor(Number(body.step));
+  if (!(step >= 1 && step <= LEARN_LAST)) { res.status(400).json({ ok: false }); return; }
+  const prev = st.step || 0;
+  if (step <= prev) { res.status(200).json({ ok: true, step: prev }); return; }
+  st.step = step;
+  if (!st.startedAt) st.startedAt = Date.now();
+  if (step >= LEARN_LAST && !st.doneAt) st.doneAt = Date.now();
+  await redis(['SET', learnKey(t), JSON.stringify(st), 'EX', LEARN_TTL]);
+  // Отражаем в карточке кандидата: старт обучения двигает «Приглашён» → «Обучение», финиш помечается.
+  try {
+    await patchCandidate(st.id, (rec) => {
+      const now = Date.now();
+      const learn = { ...(rec.learn || {}), step, startedAt: (rec.learn && rec.learn.startedAt) || now };
+      if (st.doneAt) learn.doneAt = st.doneAt;
+      const patch = { learn };
+      if (rec.stage === 'Приглашён') {
+        patch.stage = 'Обучение';
+        patch.stageAt = now;
+        patch.stageLog = [...(Array.isArray(rec.stageLog) ? rec.stageLog : []), { s: 'Обучение', at: now, init: true }];
+      }
+      return patch;
+    });
+  } catch (e) {}
+  res.status(200).json({ ok: true, step });
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') { res.status(405).json({ error: 'Method not allowed' }); return; }
   const apiKey = process.env.ANTHROPIC_API_KEY;
@@ -187,6 +249,7 @@ export default async function handler(req, res) {
   try {
     let body = req.body;
     if (typeof body === 'string') body = JSON.parse(body);
+    if (body?.action === 'learnGet' || body?.action === 'learnStep') { await handleLearn(body, res); return; }
     const name = (body?.name || '').toString().slice(0, 80).trim();
     const contact = (body?.contact || '').toString().slice(0, 120).trim();
     const ageRaw = body?.age;
@@ -376,13 +439,25 @@ export default async function handler(req, res) {
     } catch (e) {}
     notifyTelegram(saved || rec); // best-effort, не блокируем ответ
 
+    // Личная ссылка на обучение (learn.html) — только для приглашённых на ветке продаж.
+    let trainingUrl = '';
+    if (!isSuccess && !isSupport && invited) {
+      try {
+        const token = randomBytes(9).toString('base64url');
+        const cid = (saved || rec).id;
+        await redis(['SET', learnKey(token), JSON.stringify({ id: cid, name, step: 0, at: Date.now() }), 'EX', LEARN_TTL]);
+        trainingUrl = 'https://hr.sagibonus.com/learn.html?t=' + token;
+        await patchCandidate(cid, () => ({ learnUrl: trainingUrl }));
+      } catch (e) { trainingUrl = ''; }
+    }
+
     // 2026-09-10, по указанию Sagi: после анкеты кандидат ждёт, что с ним свяжутся, а раньше
     // ему писал только Telegram-бот РОПу. Теперь сразу шлём приглашение в WhatsApp. Только
     // продажи (у success/support своя воронка) и только приглашённым (не «Отказ»). Если
     // WhatsApp ещё не подключён — sendWA тихо вернёт not_configured, ничего не сломается.
     if (!isSuccess && !isSupport && invited) {
       const to = (saved && saved.phone) || extractPhone(rec.contact, (saved && saved.contact) || rec.contact);
-      sendWA(to, HR_WA.afterForm(rec.name)).catch(() => {});
+      sendWA(to, HR_WA.afterForm(rec.name, trainingUrl)).catch(() => {});
     }
 
     // 2026-08-26, по указанию Sagi: ссылка в шаге 1 была обычным текстом (не кликабельная на
@@ -390,7 +465,7 @@ export default async function handler(req, res) {
     // жать дальше. Теперь ссылка ведёт сразу на регистрацию (?start=1, см. index.html) и продублирована
     // кнопкой «🎓 Перейти на обучение» под сообщением на apply.html (см. trainingCta ниже) — так что
     // шаг 2 про «нажать на кнопку Обучение» на главной больше не нужен, регистрация открывается сама.
-    const inviteTextSales = `${name}, вы подходите — приглашаем на обучение.\n\nПервый шаг — короткое обучение онлайн. Начните прямо сейчас, пока вы с телефоном.\n\nУдобнее позже? Ссылка: hr.sagibonus.com/?start=1\nВопросы: WhatsApp +7 707 700 0087`;
+    const inviteTextSales = `${name}, вы подходите — приглашаем на обучение.\n\nПервый шаг — короткое обучение онлайн. Начните прямо сейчас, пока вы с телефоном.\n\nУдобнее позже? Ссылка: ${trainingUrl || 'hr.sagibonus.com/?start=1'}\nВопросы: WhatsApp +7 707 700 0087`;
     // 2026-08-23, по итоговому процессу от Асемгуль (COO), передано через Sagi: ИИ-бот оценивает
     // анкету по требованиям, кандидатов с matchPercent ≥90% приглашаем на собеседование (не сразу на
     // обучение, как в продажах — тут структура другая: интервью → при успехе недельная стажировка,
@@ -421,7 +496,7 @@ export default async function handler(req, res) {
     // самого inviteText*, а не отдельной кнопкой (см. isSuccess/isSupport-специфичные тексты выше).
     const trainingCta = !isSuccess && !isSupport && invited;
 
-    res.status(200).json({ ok: true, score: evaln.score, verdict: evaln.verdict, summary: evaln.summary, matchPercent: evaln.matchPercent, invited, message, trainingCta });
+    res.status(200).json({ ok: true, score: evaln.score, verdict: evaln.verdict, summary: evaln.summary, matchPercent: evaln.matchPercent, invited, message, trainingCta, trainingUrl });
   } catch (e) {
     res.status(500).json({ error: e.message || 'Server error' });
   }
