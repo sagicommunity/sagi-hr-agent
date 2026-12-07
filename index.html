@@ -2437,7 +2437,7 @@ function fmtDMT(ts){ return new Date(ts).toLocaleString('ru-RU',{day:'2-digit',m
 function learnInfo(c){
   if(!c||!c.learnUrl&&!c.learn) return null;
   const l=c.learn||{}, step=l.step||0;
-  if(l.doneAt) return {k:'done',html:'<span class="tag ok">✅ Прошёл(ла)</span>',sub:fmtDM(l.doneAt)};
+  if(l.doneAt) return {k:'done',html:'<span class="tag" style="color:var(--brand);border-color:var(--brand)">✅ Прошёл(ла)</span>',sub:fmtDM(l.doneAt)};
   if(!step) return {k:'none',html:'<span class="tag">Не открывал(а)</span>',sub:'ссылка выдана'};
   const last=l.lastAt||l.startedAt||0, stuck=last&&(Date.now()-last>86400000);
   return {k:stuck?'stuck':'prog',html:'<b>экран '+step+'/10</b>'+(stuck?' <span class="tag warn" title="Больше суток без движения — напишите ему">⏳ застрял(а)</span>':''),sub:last?'был(а) '+fmtDMT(last):''};
