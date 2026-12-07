@@ -228,13 +228,13 @@ async function handleLearn(body, res) {
   try {
     await patchCandidate(st.id, (rec) => {
       const now = Date.now();
-      const learn = { ...(rec.learn || {}), step, startedAt: (rec.learn && rec.learn.startedAt) || now };
+      const learn = { ...(rec.learn || {}), step, lastAt: now, startedAt: (rec.learn && rec.learn.startedAt) || now };
       if (st.doneAt) learn.doneAt = st.doneAt;
       const patch = { learn };
       if (rec.stage === 'Приглашён') {
         patch.stage = 'Обучение';
         patch.stageAt = now;
-        patch.stageLog = [...(Array.isArray(rec.stageLog) ? rec.stageLog : []), { s: 'Обучение', at: now, init: true }];
+        patch.stageLog = [...(Array.isArray(rec.stageLog) ? rec.stageLog : []), { s: 'Обучение', at: now }];
       }
       return patch;
     });

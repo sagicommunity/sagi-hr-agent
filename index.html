@@ -1522,7 +1522,7 @@ function renderBoss(users, skipStatsFetch){
         '<td class="cNowrap">'+phoneCellHtml(c.phone)+'</td>'+
         '<td>'+candContactBtnsHtml(c)+'</td>'+
         '<td>'+(stageCls?'<span class="tag '+stageCls+'">'+stageLabel+'</span>':'<span style="color:var(--muted)">'+stageLabel+'</span>')+'</td>'+
-        '<td style="color:var(--muted)">—</td>'+
+        '<td>'+learnCell(c)+'</td>'+
         '<td style="color:var(--muted)">'+(c.source||'—')+'</td>'+
         '<td>'+(c.owner?'<span class="ownerTag">'+esc(c.owner)+'</span>':'<span style="color:var(--muted)">не закреплён</span>')+taskTagHtml(c)+((c.comments&&c.comments.length)?'<div class="comPrev" title="'+esc(c.comments[c.comments.length-1].text)+'">💬 '+c.comments.length+' · '+esc(c.comments[c.comments.length-1].text)+'</div>':'')+'</td>'+
         actCellHtml(c.ts,'отклик',c)+
@@ -2210,12 +2210,13 @@ function myRender(force){
   const shown=all.slice(0,200);
   $('#myCount').textContent='Показано '+shown.length+' из '+all.length+(all.length>200?' — уточните поиск или фильтр':'');
   const none=(sel==='none');
-  wrap.innerHTML='<table><thead><tr><th>№</th><th>Имя / телефон</th><th>Взят</th><th>Статус</th><th>Комментарий</th><th>Задача</th><th></th></tr></thead><tbody>'+shown.map((p,i)=>{
+  wrap.innerHTML='<table><thead><tr><th>№</th><th>Имя / телефон</th><th>Взят</th><th>Статус</th><th>Обучение</th><th>Комментарий</th><th>Задача</th><th></th></tr></thead><tbody>'+shown.map((p,i)=>{
     const o=p.c||p.u, cm=(o.comments||[]), last=cm.length?cm[cm.length-1]:null, rs=mySt(p), reason=(p.c&&p.c.ropReason)||(p.u&&p.u.ropReason)||'';
     const when=(p.c&&p.c.ownerAt)||(p.u&&p.u.ownerAt)||(p.c&&p.c.ts)||(p.u&&p.u.createdAt)||0;
     return '<tr data-i="'+i+'"><td>'+(i+1)+'</td><td><b>'+esc(p.name)+'</b><div class="cNowrap" style="color:var(--muted);font-size:12px">'+esc(p.phone||'без телефона')+'</div><div>'+(p.c?candContactBtnsHtml(p.c):contactBtnsHtml(p.u.phone))+'</div></td>'+
       '<td class="cNowrap" style="color:var(--muted)">'+(when?fmtDM(when):'—')+'</td>'+
       '<td><select class="myS" style="width:auto;min-width:150px"><option value="">— статус —</option>'+MY_ST.map(s=>'<option'+(s===rs?' selected':'')+'>'+esc(s)+'</option>').join('')+'</select>'+(reason?'<div class="eduSub">'+esc(reason)+'</div>':'')+'</td>'+
+      '<td>'+(p.c?learnCell(p.c):'<span style="color:var(--muted)">—</span>')+'</td>'+
       '<td style="min-width:240px">'+(last?'<div class="comPrev" title="'+esc(last.text)+'">'+esc(last.text)+'</div><div class="eduSub">'+esc(last.by||'')+' · '+esc(fmtDMT(last.at))+(cm.length>1?' · всего '+cm.length:'')+'</div>':'<span style="color:var(--muted)">нет комментариев</span>')+
         '<div style="display:flex;gap:6px;margin-top:6px"><input class="myC" placeholder="Новый комментарий…" maxlength="1000" /><button class="btn sec small myCB" style="width:auto">＋</button></div></td>'+
       '<td>'+taskTagHtml(o)+'</td>'+
@@ -2287,7 +2288,7 @@ var ropPeriod='today', ropPickDate='';
 var ROP_REPL=['Ответил','Приглашён','Обучение','Стажировка','Трудоустроен','Ушёл','Интервью','Оффер','Квалификация','На связи'];
 var ROP_METRICS=[
   ['resp','Откликов'],['wrote','Написали'],['replied','Ответили'],['link','Ссылка на анкету'],
-  ['filled','Заполнили анкету'],['learn','Обучение'],['intern','Стажировка'],['hired','Вышел'],['refuse','🚫 Отказ'],['noans','📵 Перестали отвечать'],
+  ['filled','Заполнили анкету'],['learn','Обучение'],['done','✅ Дошли до конца обучения'],['intern','Стажировка'],['hired','Вышел'],['refuse','🚫 Отказ'],['noans','📵 Перестали отвечать'],
   ['comm','💬 Комментарии'],['task','⏰ Задач поставлено']
 ];
 function ropKey(n){ n=String(n||'').toLowerCase().trim(); if(!n) return 'other'; if(n.includes('дамир')) return 'damira'; if(n.includes('айдан')) return 'aydana'; if(/(^|\s)яна(\s|$)/.test(n)) return 'yana'; return 'other'; }
@@ -2319,7 +2320,8 @@ function ropEvents(){
       add('replied',ropMin([ropLogAt(c,ROP_REPL),c.replyText?c.ts:null]));
       add('link',ropLogAt(c,['Приглашён']));
     }
-    add('filled',u&&u.createdAt);
+    add('filled',ropMin([u&&u.createdAt,(c&&c.learnUrl)?c.ts:null]));
+    add('done',c&&c.learn&&c.learn.doneAt);
     add('learn',ropMin([ropLogAt(c,['Обучение']),ropStAt(c,['Изучает материал','Обучение']),ropStAt(u,['Изучает материал','Обучение'])]));
     add('refuse',ropMin([ropStAt(c,['Отказ']),ropStAt(u,['Отказ'])]));
     add('noans',ropMin([ropStAt(c,['Перестал(а) отвечать']),ropStAt(u,['Перестал(а) отвечать'])]));
@@ -2345,9 +2347,9 @@ function ropRender(){
     h+='<tr><td><b>'+m[1]+'</b></td>';
     ROP_COLS.concat([['all','Итого']]).forEach(c=>{
       const list=ropSel(ev,m[0],c[0],r), n=ropCnt(list,m[0]);
-      let conv=''; const pm=(i>=1&&i<=7)?ROP_METRICS[i-1][0]:null;
+      let conv=''; const pm=(i>=1&&i<=8)?ROP_METRICS[i-1][0]:null;
       if(pm && n && prev[c[0]]) conv='<div class="eduSub">'+Math.round(n/prev[c[0]]*100)+'% к пред. шагу</div>';
-      if(i<=7) prev[c[0]]=n;
+      if(i<=8) prev[c[0]]=n;
       h+='<td>'+(n?'<button class="btn sec small ropNum" data-m="'+m[0]+'" data-r="'+c[0]+'" style="min-width:42px"><b>'+n+'</b></button>':'<span style="color:var(--muted)">0</span>')+conv+'</td>';
     });
     h+='</tr>';
@@ -2430,6 +2432,17 @@ if($('#ropModal')) $('#ropModal').addEventListener('click',e=>{ if(e.target.id==
 /* 2026-11-17: даты в колонке «Активность» — по Алматы; последнее изменение = комментарий / задача / стадия / РОП / статус */
 function fmtDM(ts){ return new Date(ts).toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit',timeZone:'Asia/Almaty'}); }
 function fmtDMT(ts){ return new Date(ts).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}); }
+
+// 2026-12-07: статус нового короткого обучения (learn.html) из карточки кандидата: c.learn {step,lastAt,doneAt}, c.learnUrl.
+function learnInfo(c){
+  if(!c||!c.learnUrl&&!c.learn) return null;
+  const l=c.learn||{}, step=l.step||0;
+  if(l.doneAt) return {k:'done',html:'<span class="tag ok">✅ Прошёл(ла)</span>',sub:fmtDM(l.doneAt)};
+  if(!step) return {k:'none',html:'<span class="tag">Не открывал(а)</span>',sub:'ссылка выдана'};
+  const last=l.lastAt||l.startedAt||0, stuck=last&&(Date.now()-last>86400000);
+  return {k:stuck?'stuck':'prog',html:'<b>экран '+step+'/10</b>'+(stuck?' <span class="tag warn" title="Больше суток без движения — напишите ему">⏳ застрял(а)</span>':''),sub:last?'был(а) '+fmtDMT(last):''};
+}
+function learnCell(c){ const i=learnInfo(c); if(!i) return '<span style="color:var(--muted)">—</span>'; return '<div>'+i.html+'</div>'+(i.sub?'<div class="eduSub">'+i.sub+'</div>':''); }
 function lastChange(o){ let m=0; const f=v=>{ v=Number(v); if(v>m) m=v; }; f(o.stageAt); f(o.ownerAt); f(o.statusUpdatedAt); (o.comments||[]).forEach(x=>f(x.at)); (o.tasks||[]).forEach(t=>{ f(t.createdAt); f(t.doneAt); }); return m; }
 function actCellHtml(first,label,o){ const lc=lastChange(o); return '<td class="cNowrap" style="color:var(--muted)"><div>'+label+' '+(first?fmtDM(first):'—')+'</div><div title="Последнее изменение: комментарий, задача, стадия, РОП">✏️ '+(lc?fmtDMT(lc):'нет изменений')+'</div></td>'; }
 function toLocalInput(d){ const z=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'T'+z(d.getHours())+':'+z(d.getMinutes()); }
