@@ -31,6 +31,8 @@ ul{margin:0 0 6px;padding-left:20px;color:var(--text);opacity:.88;font-size:15px
 .script{background:var(--soft);border-left:3px solid var(--brand);padding:10px 12px;border-radius:0 12px 12px 0;font-size:14.5px;color:var(--text);margin:10px 0;line-height:1.5}
 .spacer{flex:1}
 .btn{display:block;width:100%;text-align:center;margin-top:16px;padding:16px;border:0;border-radius:14px;background:var(--brand);color:var(--ink);font:inherit;font-weight:700;font-size:17px;cursor:pointer;text-decoration:none;box-shadow:0 8px 22px color-mix(in srgb,var(--brand) 30%,transparent)}
+.btn.locked{opacity:.5;box-shadow:none}
+@keyframes pulse{0%,100%{transform:none}50%{transform:scale(1.025);box-shadow:0 0 0 6px color-mix(in srgb,var(--brand) 25%,transparent)}}
 .btn.sec{background:var(--soft);color:var(--text);box-shadow:none;font-weight:600}
 .nav{display:grid;grid-template-columns:1fr 2fr;gap:10px}
 .small{font-size:13px;color:var(--muted);text-align:center;margin-top:12px}
@@ -121,11 +123,11 @@ ul{margin:0 0 6px;padding-left:20px;color:var(--text);opacity:.88;font-size:15px
  <!-- 7 -->
  <div class="screen" data-s="7">
   <h2>Где искать «жирных» клиентов</h2>
+  <div class="card" id="vcard" style="border:2px solid var(--brand);background:color-mix(in srgb,var(--brand) 10%,var(--panel))"><b style="font-size:16px">🎬 Обязательно посмотрите видео</b><p style="margin:6px 0 0;color:var(--text)">Здесь всё объясняется: как звонить, где брать клиентов, разбор скрипта и важные моменты. Без него будет сложно начать.</p><a class="btn" href="https://drive.google.com/file/d/11g978xc_cmCCQxuOdix6QfJGBEOVGTmD/view" target="_blank" onclick="vDone()" style="margin-top:12px">▶ Смотреть видео</a></div>
   <div class="card"><ol style="margin:0;padding-left:20px;line-height:1.7;font-size:15px;opacity:.9"><li>В 2ГИС — те, кто купил рекламу</li><li>В Instagram — те, кто купил рекламу</li><li>Бизнесы, которых рекламируют блогеры</li><li>ТРЦ и центр города — там дорогая аренда</li><li>Известные бренды, сети филиалов</li></ol></div>
   <div class="card"><b>Идеальные клиенты в первую очередь</b><ul style="margin-top:6px"><li>Магазины одежды и товаров, ритейл, косметика</li><li>Рестораны и кофейни</li><li>Аптеки, стоматологии, химчистки</li></ul><p style="margin:8px 0 0">Там, где большая конкуренция и клиенты часто возвращаются.</p></div>
-  <div class="card"><b>🎬 Разбор: где брать клиентов и скрипт</b><p style="margin:6px 0 0">Короткое видео — по желанию.</p><a href="https://drive.google.com/file/d/11g978xc_cmCCQxuOdix6QfJGBEOVGTmD/view" target="_blank" class="btn sec" style="margin-top:10px;padding:12px;font-size:15px">▶ Смотреть видео</a></div>
   <div class="spacer"></div>
-  <div class="nav"><button class="btn sec" onclick="go(6)">← Назад</button><button class="btn" onclick="go(8)">Дальше →</button></div>
+  <div class="nav"><button class="btn sec" onclick="go(6)">← Назад</button><button class="btn locked" id="n7" onclick="if(!vSeen){nudgeVideo();return}go(8)">Сначала посмотрите видео ↑</button></div>
  </div>
 
  <!-- 8 -->
@@ -188,7 +190,11 @@ ul{margin:0 0 6px;padding-left:20px;color:var(--text);opacity:.88;font-size:15px
 <script>
 (function(){try{var t=localStorage.getItem('sagiHR_theme');var l=t?t==='light':(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches);if(l)document.body.classList.add('light')}catch(e){}})();
 var T=new URLSearchParams(location.search).get('t')||'';
-var maxStep=0,LAST=11;
+var maxStep=0,LAST=11,vSeen=false;
+try{vSeen=localStorage.getItem('sagi_vseen')==='1'}catch(e){}
+function vDone(){vSeen=true;try{localStorage.setItem('sagi_vseen','1')}catch(e){}var b=document.getElementById('n7');b.textContent='Дальше →';b.classList.remove('locked')}
+function nudgeVideo(){var c=document.getElementById('vcard');c.scrollIntoView({behavior:'smooth',block:'center'});c.style.animation='none';void c.offsetHeight;c.style.animation='pulse .6s 2'}
+if(vSeen)vDone();
 function api(b){return fetch('/api/apply',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json()})}
 function meth(k){document.querySelectorAll('.chip').forEach(function(c){c.classList.toggle('on',c.dataset.m===k)});document.querySelectorAll('.meth').forEach(function(m){m.classList.toggle('on',m.id==='m_'+k)})}
 function go(n){
