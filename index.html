@@ -706,6 +706,7 @@
         <textarea id="profStatusComment" placeholder="Комментарий (необязательно) — например, причина отказа" maxlength="1000"></textarea>
       </div>
       <div class="sub" id="profMeta" style="margin-top:14px"></div>
+      <div id="profContract" style="margin-top:12px"></div>
     </div>
     <div class="card" id="profAnswersWrap" style="margin-bottom:16px;display:none">
       <div class="sectitle" style="margin-top:0">📝 Ответы при отклике</div>
@@ -1164,10 +1165,38 @@ async function loadContractStatus(u){
       status.textContent='✅ Подписан. Договор сохранён в личном деле.'; status.style.color='var(--brand)';
       actions.innerHTML='<button class="btn small" onclick="openCrmFromCabinet(this)">Войти в CRM →</button><a class="btn sec small" href="'+link+'" target="_blank" rel="noopener" style="text-decoration:none">Открыть договор</a>';
     }else{
-      status.textContent='Опционально. Можно подписать договор сейчас, после этого будет доступен вход в CRM.'; status.style.color='var(--muted)';
-      actions.innerHTML='<a class="btn small" href="'+link+'" target="_blank" rel="noopener" style="text-decoration:none">Изучить и подписать →</a>';
+      if(!d.item||!d.item.granted){
+        status.textContent='Договор выдаёт администратор. Как только он будет выдан, здесь появится кнопка.'; status.style.color='var(--muted)';
+        actions.innerHTML='';
+      }else{
+        status.textContent='Договор выдан. Изучите и подпишите его, после этого будет доступен вход в CRM.'; status.style.color='var(--muted)';
+        actions.innerHTML='<a class="btn small" href="'+link+'" target="_blank" rel="noopener" style="text-decoration:none">Изучить и подписать →</a>';
+      }
     }
   }catch(e){ status.textContent='Не удалось загрузить статус договора. Вопросы — в WhatsApp +7 707 700 0087'; status.style.color='var(--warn)'; }
+}
+async function renderProfContract(login){
+  const box=$('#profContract'); if(!box) return;
+  box.textContent='';
+  if(!BOSS_PW) return;
+  const call=async p=>{
+    const r=await fetch('/api/onboarding',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});
+    const d=await r.json(); if(!r.ok) throw new Error(d.error||('HTTP '+r.status)); return d;
+  };
+  try{
+    const d=await call({action:'contract_get',id:login});
+    const it=d.item||{};
+    const mkBtn=(label,revoke)=>{
+      const b=document.createElement('button'); b.className='btn sec small'; b.textContent=label;
+      b.onclick=async()=>{ b.disabled=true; try{ await call({action:'contract_grant',id:login,password:BOSS_PW,revoke:!!revoke}); renderProfContract(login); }catch(e){ alert(e.message); b.disabled=false; } };
+      return b;
+    };
+    const line=document.createElement('div'); line.className='sub'; line.style.marginBottom='6px';
+    box.appendChild(line);
+    if(it.signed){ line.textContent='📄 Договор: подписан'; }
+    else if(it.granted){ line.textContent='📄 Договор: выдан, ждёт подписи менеджера'; box.appendChild(mkBtn('Отозвать договор',true)); }
+    else { line.textContent='📄 Договор: не выдан'; box.appendChild(mkBtn('Выдать договор',false)); }
+  }catch(e){ box.textContent=''; }
 }
 async function openCrmFromCabinet(btn){
   const old=btn.textContent; btn.disabled=true; btn.textContent='Открываю…';
@@ -1875,6 +1904,7 @@ function renderProfile(u){
   if(u.hireStatus && u.hireStatus!=='Активен' && u.statusUpdatedAt) meta.push('Статус «'+u.hireStatus+'» проставлен: '+new Date(u.statusUpdatedAt).toLocaleDateString('ru-RU'));
   if(u.lastSeen) meta.push('Последняя активность: '+new Date(u.lastSeen).toLocaleDateString('ru-RU'));
   $('#profMeta').innerHTML=meta.join('<br>');
+  renderProfContract(u.login);
 
   if(u.intakeAnswers){
     $('#profAnswersWrap').style.display='block';

@@ -296,6 +296,12 @@ async function init(){
       showSigned(d.item);
       return;
     }
+    if(d.item && !d.item.granted){
+      document.querySelector('#lockedScreen .big').textContent = '🔒 Договор ещё не выдан';
+      $('#lockedList').innerHTML = '<li>Договор выдаёт администратор. Как только он это сделает, здесь появится форма.</li>';
+      $('#lockedScreen').style.display='block';
+      return;
+    }
     const gate = d.item && d.item.trainingGate;
     if(gate && !gate.ok){
       $('#lockedList').innerHTML = gate.missing.map(m=>'<li>'+esc(m)+'</li>').join('');

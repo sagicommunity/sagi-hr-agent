@@ -95,6 +95,12 @@ function itemsForRole(role) {
 // contract_get/contract_save/contract_list (ниже) пишут и читают этот же HASH.
 const CONTRACT_ITEM_KEY = 'common6';
 const CONTRACT_HKEY = 'hr:contract';
+// 2026-12-09, Sagi: договор открывается менеджеру только после того, как администратор его выдал.
+const CONTRACT_GRANT_HKEY = 'hr:contract_grant';
+async function isContractGranted(id) {
+  const raw = await redis(['HGET', CONTRACT_GRANT_HKEY, id]);
+  return !!raw;
+}
 const CONTRACT_VERSION = '2026-12-09';
 // Явно НЕ принимаем никаких банковских полей, даже если клиент их пришлёт.
 // startdate — первый рабочий день, который стажёр выбирает САМ календарём при подписании
@@ -359,13 +365,14 @@ export default async function handler(req, res) {
       const id = (body?.id || '').toString().trim();
       if (!id) { res.status(400).json({ error: 'Нет id' }); return; }
       const existing = await loadContract(id);
-      if (existing) { res.status(200).json({ ok: true, item: { ...existing, signed: true } }); return; }
+      if (existing) { res.status(200).json({ ok: true, item: { ...existing, signed: true, granted: true } }); return; }
+      const granted = await isContractGranted(id);
       const onboarding = await loadRecord(id);
       const trainingUser = onboarding ? null : await loadTrainingUser(id);
       const owner = onboarding || (trainingUser ? { role: 'sales', name: trainingUser.name || '' } : null);
       res.status(200).json({
         ok: true,
-        item: { id, signed: false, role: owner?.role || '', name: owner?.name || '', trainingGate: null },
+        item: { id, signed: false, granted, role: owner?.role || '', name: owner?.name || '', trainingGate: null },
       });
       return;
     }
@@ -377,6 +384,7 @@ export default async function handler(req, res) {
       // Подписание необратимо: если уже подписан — просто возвращаем существующую запись.
       const already = await loadContract(id);
       if (already) { res.status(200).json({ ok: true, item: { ...already, signed: true } }); return; }
+      if (!(await isContractGranted(id))) { res.status(403).json({ error: 'Договор ещё не выдан администратором' }); return; }
 
       const onboarding = await loadRecord(id);
       const trainingUser = onboarding ? null : await loadTrainingUser(id);
@@ -441,6 +449,20 @@ export default async function handler(req, res) {
 
       res.status(200).json({ ok: true, item: { ...item, signed: true } });
       return;
+    }
+
+    // Выдать (или отозвать) договор — только руководитель/владелец (bossAuth).
+    if (action === 'contract_grant') {
+      const boss = await bossAuth(body?.password);
+      if (!boss) { res.status(403).json({ error: 'Неверный пароль' }); return; }
+      const id = (body?.id || '').toString().trim();
+      if (!id) { res.status(400).json({ error: 'Нет id' }); return; }
+      if (body?.revoke) {
+        await redis(['HDEL', CONTRACT_GRANT_HKEY, id]);
+        res.status(200).json({ ok: true, granted: false }); return;
+      }
+      await redis(['HSET', CONTRACT_GRANT_HKEY, id, JSON.stringify({ at: Date.now(), by: boss.name || '' })]);
+      res.status(200).json({ ok: true, granted: true }); return;
     }
 
     if (action === 'contract_list') {
