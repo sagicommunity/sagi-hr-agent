@@ -52,7 +52,7 @@ async function redis(cmd) {
 // на эти пункты, они просто перестают где-либо отображаться, но не теряются.
 const ITEMS = {
   common: [
-    ['common6', 'Договор ГПХ — конфиденциальность, оплата, KPI, график (изучить и подписать)'],
+    ['common6', 'Договор оказания услуг — конфиденциальность, оплата, KPI (изучить и подписать)'],
   ],
   sales: [
     ['sales1', 'Доступ к тестовому аккаунту Sagi'],
@@ -95,11 +95,11 @@ function itemsForRole(role) {
 // contract_get/contract_save/contract_list (ниже) пишут и читают этот же HASH.
 const CONTRACT_ITEM_KEY = 'common6';
 const CONTRACT_HKEY = 'hr:contract';
-const CONTRACT_VERSION = '2026-09-05';
+const CONTRACT_VERSION = '2026-12-09';
 // Явно НЕ принимаем никаких банковских полей, даже если клиент их пришлёт.
 // startdate — первый рабочий день, который стажёр выбирает САМ календарём при подписании
 // (Sagi, 2026-09-05): «есть сотрудники, которые говорят — начну в пятницу / в понедельник».
-const CONTRACT_ALLOWED_FIELDS = ['fio', 'dob', 'iin', 'addr', 'docnum', 'docdate', 'docauth', 'phone', 'email', 'startdate'];
+const CONTRACT_ALLOWED_FIELDS = ['fio', 'dob', 'iin', 'addr', 'docnum', 'docdate', 'docauth', 'phone', 'email', 'startdate', 'status', 'ipname', 'ipdoc', 'bank', 'iik', 'bik'];
 async function isContractSigned(id) {
   const raw = await redis(['HGET', CONTRACT_HKEY, id]);
   return !!raw;
@@ -400,6 +400,16 @@ export default async function handler(req, res) {
       if (!fields.email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(fields.email)) {
         res.status(400).json({ error: 'Укажите корректный email' }); return;
       }
+      if (fields.status !== 'selfemployed' && fields.status !== 'ip') {
+        res.status(400).json({ error: 'Выберите статус: самозанятый или ИП' }); return;
+      }
+      if (fields.status === 'ip' && (!fields.ipname || !fields.ipdoc)) {
+        res.status(400).json({ error: 'Для ИП укажите наименование и данные свидетельства' }); return;
+      }
+      fields.iik = (fields.iik || '').toUpperCase().replace(/\s+/g, '');
+      if (!fields.bank || !/^KZ[0-9A-Z]{18}$/.test(fields.iik)) {
+        res.status(400).json({ error: 'Укажите банк и ИИК (KZ и 18 символов)' }); return;
+      }
 
       // Доказательства акцепта (Sagi, 2026-09-05): логин/пароль создаёт компания, поэтому
       // фиксируем, КТО и ОТКУДА принял оферту — дата/время, IP и устройство/браузер.
@@ -420,7 +430,8 @@ export default async function handler(req, res) {
       await pushPersonalFileToCrm(item, onboarding?.name || trainingUser?.name || '');
 
       notifyTelegram(
-        `📄 Договор ГПХ подписан — Sagi\n\n` +
+        `📄 Договор оказания услуг подписан — Sagi\n\n` +
+        `🏷️ Статус: ${fields.status === 'ip' ? 'ИП' : 'самозанятый'}\n` +
         `👤 ${fields.fio}\n` +
         `🧩 Роль: ${ROLE_LABEL[item.role] || item.role || '—'}\n` +
         `📞 ${fields.phone}\n` +
@@ -510,7 +521,7 @@ export default async function handler(req, res) {
       const owner = rec || (trainingUser ? { name: trainingUser.name || '', role: 'sales' } : null);
       if (!owner) { res.status(400).json({ error: 'Не найден профиль стажёра' }); return; }
       const signed = await isContractSigned(id);
-      if (!signed) { res.status(403).json({ error: 'Сначала изучите и подпишите договор ГПХ' }); return; }
+      if (!signed) { res.status(403).json({ error: 'Сначала изучите и подпишите договор' }); return; }
       res.status(200).json({ ok: true, url: crmSsoUrl(id, owner.name || '', owner.role || 'sales') });
       return;
     }
