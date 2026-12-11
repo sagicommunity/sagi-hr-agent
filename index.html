@@ -1673,13 +1673,27 @@ function waRenderAccountsBar(accounts){
       '<button class="btn '+(a.paused?'btn-primary':'sec')+' small waPauseBtn" data-account="'+a.id+'" data-paused="'+(a.paused?'1':'0')+'">'+(a.paused?'▶ Продолжить':'⏸ Пауза')+'</button>'+
       (needsQr?(
         '<button class="btn sec small waShowQrBtn" data-account="'+a.id+'">'+(_waQrHidden[a.id]?'📷 Показать QR':'🙈 Скрыть QR')+'</button>'+
+        '<button class="btn btn-primary small waRefreshQrBtn" data-account="'+a.id+'">🔄 Обновить QR</button>'+
+        '<button class="btn sec small waBigQrBtn" data-account="'+a.id+'">🔍 QR крупно</button>'+
         '<span class="waQrWrap" data-account="'+a.id+'" style="display:'+(_waQrHidden[a.id]?'none':'inline-flex')+';align-items:center;gap:8px">'+
           '<img class="waQrImg" alt="QR загружается…" '+(_waQrCache[a.id]?('src="'+_waQrCache[a.id]+'" '):'')+'style="width:220px;height:220px;border-radius:8px;background:#fff;padding:6px;color:#333;font-size:12px"/>'+
-          '<span class="sub" style="margin:0;max-width:220px">WhatsApp на телефоне этого номера → Настройки → Связанные устройства → Привязать устройство, навести камеру. Обновляется само.</span>'+
+          '<span class="sub" style="margin:0;max-width:220px">WhatsApp на телефоне этого номера → Настройки → Связанные устройства → Привязать устройство, навести камеру. Обновляется само. Если QR пустой, нажмите «Обновить QR».</span>'+
         '</span>'
       ):'')+
     '</div>';
-  }).join('');
+  }).join('')+waRenderAddNumber(accounts);
+}
+function waRenderAddNumber(accounts){
+  const used=(accounts||[]).length, max=5;
+  if(used>=max) return '<div class="sub">Подключено максимум номеров ('+max+').</div>';
+  const next=used+1;
+  return '<div class="card" style="padding:10px 14px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>➕ Добавить номер</b><span class="sub" style="margin:0">свободно слотов: '+(max-used)+' (следующий — номер '+next+')</span>'+
+    '<button class="btn sec small" id="waAddHelpBtn">Как подключить</button></div>'+
+    '<div id="waAddHelp" style="display:none;font-size:13px;line-height:1.5;margin-top:8px">'+
+    '1) Запустите ещё один WhatsApp-воркер (папка <code>wa-worker</code>, свой сервер/контейнер, отдельная папка <code>auth</code>) со своим <code>WA_WORKER_SECRET</code> = общий секрет.<br>'+
+    '2) В Vercel → Settings → Environment Variables добавьте <code>'+(next===1?'WA_GREY_URL':'WA_GREY_URL_'+next)+'</code> = публичный адрес этого воркера и сделайте Redeploy.<br>'+
+    '3) Карточка «Номер '+next+'» появится здесь сама, QR для привязки будет в ней. Когда сообщения идут, сайт сам переключает на рабочий номер, если другой отключён.<br>'+
+    '<span class="sub">Это нужно один раз на номер. Если пришлёте адрес воркера, я пропишу переменную и всё проверю.</span></div></div>';
 }
 function waWireAccountsBar(){
   document.querySelectorAll('.waPauseBtn').forEach(btn=>{
@@ -1688,6 +1702,22 @@ function waWireAccountsBar(){
       await waApi(paused?'wa_resume':'wa_pause',{account:id});
       waAccountsTick();
     };
+  });
+  const hb=document.getElementById('waAddHelpBtn'); if(hb) hb.onclick=()=>{ const h=document.getElementById('waAddHelp'); if(h) h.style.display=(h.style.display==='none'?'block':'none'); };
+  document.querySelectorAll('.waRefreshQrBtn').forEach(btn=>{
+    btn.onclick=async()=>{
+      const id=btn.dataset.account; btn.disabled=true; const t=btn.textContent; btn.textContent='⏳ …';
+      delete _waQrCache[id]; _waQrHidden[id]=false;
+      const wrap=document.querySelector('.waQrWrap[data-account="'+id+'"]'); if(wrap) wrap.style.display='inline-flex';
+      const qr=await waFetchQr(id);
+      const img=wrap&&wrap.querySelector('.waQrImg');
+      if(qr){ _waQrCache[id]=qr; if(img) img.src=qr; btn.textContent='✅ Обновлён'; }
+      else { btn.textContent='QR нет'; alert('Воркер сейчас не отдаёт QR. Либо номер уже подключён, либо сервер воркера выключен или перезапускается. Подождите 20–30 секунд и нажмите ещё раз.'); }
+      setTimeout(()=>{ btn.textContent=t; btn.disabled=false; },2000);
+    };
+  });
+  document.querySelectorAll('.waBigQrBtn').forEach(btn=>{
+    btn.onclick=()=>waOpenBigQr(btn.dataset.account);
   });
   document.querySelectorAll('.waShowQrBtn').forEach(btn=>{
     btn.onclick=async()=>{
@@ -1699,6 +1729,25 @@ function waWireAccountsBar(){
       if(!_waQrHidden[id]){ const qr=await waFetchQr(id); if(qr){ _waQrCache[id]=qr; wrap.querySelector('.waQrImg').src=qr; } }
     };
   });
+}
+let _waBigTimer=null;
+function waOpenBigQr(id){
+  let m=document.getElementById('waBigQr'); if(m) m.remove();
+  m=document.createElement('div'); m.id='waBigQr';
+  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:99999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:16px';
+  m.innerHTML='<div style="background:#fff;border-radius:14px;padding:16px;max-width:92vw;text-align:center"><img id="waBigQrImg" alt="" style="width:min(80vw,420px);height:min(80vw,420px);display:block;margin:0 auto"/><div id="waBigQrMsg" style="color:#222;font-size:14px;margin-top:8px;max-width:420px">Загружаю QR…</div><div style="display:flex;gap:8px;justify-content:center;margin-top:10px"><button class="btn btn-primary" id="waBigQrRef">🔄 Обновить</button><button class="btn sec" id="waBigQrClose">Закрыть</button></div></div>';
+  document.body.appendChild(m);
+  const close=()=>{ clearInterval(_waBigTimer); _waBigTimer=null; m.remove(); waAccountsTick(); };
+  document.getElementById('waBigQrClose').onclick=close;
+  m.onclick=e=>{ if(e.target===m) close(); };
+  const load=async()=>{
+    const img=document.getElementById('waBigQrImg'), msg=document.getElementById('waBigQrMsg'); if(!img) return;
+    const qr=await waFetchQr(id);
+    if(qr){ if(img.src!==qr) img.src=qr; msg.textContent='WhatsApp на телефоне → Настройки → Связанные устройства → Привязать устройство → навести камеру. QR живёт около минуты, окно обновляет его само.'; }
+    else { img.removeAttribute('src'); msg.textContent='QR сейчас нет: номер уже подключён или воркер перезапускается. Попробую снова через несколько секунд.'; }
+  };
+  document.getElementById('waBigQrRef').onclick=load;
+  load(); _waBigTimer=setInterval(load,8000);
 }
 async function waAccountsTick(){
   const d=await waApi('wa_status'); if(!d||!d.ok) return;

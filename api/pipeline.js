@@ -263,7 +263,7 @@ export default async function handler(req, res) {
         };
       }));
       res.status(200).json({
-        ok: true, accounts,
+        ok: true, accounts, maxAccounts: 5,
         texts: {
           afterForm: HR_WA.afterForm('Имя'),
           notStarted: HR_WA.notStarted('Имя'),
@@ -326,6 +326,37 @@ export default async function handler(req, res) {
         const cands = (await loadAll()).map(normalize);
         for (const c of cands) if (c.phone) nameByPhone[c.phone] = c.name;
       } catch (e) {}
+      // 2026-12-11 (Sagi): «все переписки можно читать, даже если номер заблокируется» — каждый ответ
+      // воркеров дописываем в Redis-архив (hr:wa:archive, ключ = телефон). Если номер заблокирован,
+      // воркер лежит или сессию сбросили, старые диалоги всё равно читаются отсюда.
+      const ARCH = 'hr:wa:archive';
+      const keyOf = (m) => (m.dir || '') + '|' + (m.at || '') + '|' + String(m.text || '').slice(0, 80);
+      let archive = {};
+      try {
+        const raw = await redis(['HGETALL', ARCH]);
+        if (Array.isArray(raw)) for (let i = 0; i + 1 < raw.length; i += 2) { try { archive[raw[i]] = JSON.parse(raw[i + 1]); } catch (e) {} }
+      } catch (e) {}
+      const toSave = [];
+      for (const t of merged.values()) {
+        const old = archive[t.contact];
+        const seen = new Set();
+        const all = [];
+        for (const m of [].concat(old ? old.messages || [] : [], t.messages)) {
+          const k = keyOf(m); if (seen.has(k)) continue; seen.add(k); all.push(m);
+        }
+        all.sort((a, b) => new Date(a.at) - new Date(b.at));
+        const trimmed = all.slice(-300);
+        const changed = !old || (old.messages || []).length !== trimmed.length || (!!old.stopped !== !!t.stopped && t.stopped);
+        t.messages = trimmed; t.stopped = t.stopped || !!(old && old.stopped);
+        if (changed) toSave.push(['HSET', ARCH, t.contact, JSON.stringify({ contact: t.contact, stopped: t.stopped, messages: trimmed })]);
+        delete archive[t.contact];
+      }
+      // контакты, которых воркеры уже не отдают (номер заблокирован/сброшен) — берём из архива
+      for (const k of Object.keys(archive)) {
+        const a = archive[k]; if (!a || !a.contact) continue;
+        merged.set(a.contact, { contact: a.contact, stopped: !!a.stopped, messages: a.messages || [], archived: true });
+      }
+      for (let i = 0; i < toSave.length; i += 50) { await Promise.all(toSave.slice(i, i + 50).map((c) => redis(c))); }
       const threads = [...merged.values()].map((t) => {
         t.messages.sort((a, b) => new Date(a.at) - new Date(b.at));
         t.name = nameByPhone[t.contact] || '';
