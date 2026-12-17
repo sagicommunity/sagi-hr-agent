@@ -109,7 +109,22 @@
   /* modal — ответы кандидата боту */
   .modal{position:fixed;inset:0;display:none;place-items:center;background:rgba(5,7,10,.72);backdrop-filter:blur(6px);z-index:60;padding:20px}
   .modal.open{display:grid}
-  .modal .sheet{background:var(--panel-solid);border:1px solid var(--line-2);border-radius:20px;width:min(94vw,640px);max-height:86vh;overflow:auto;box-shadow:0 30px 90px rgba(0,0,0,.65)}
+  .modal .sheet{background:var(--panel-solid);border:1px solid var(--line-2);border-radius:20px;width:min(94vw,640px);max-height:86vh;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 30px 90px rgba(0,0,0,.65)}
+  html.embedded .modal .sheet{max-height:var(--sheetH,640px)}
+  .modal .qa{overflow:auto;flex:1;min-height:0}
+  .mNotes{flex:0 0 auto;padding:12px 22px;border-bottom:1px solid var(--line);background:var(--panel-solid)}
+  .mNotes .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .mNotes .chip{background:transparent;border:1px solid var(--line-2);color:var(--text);border-radius:999px;padding:5px 11px;font:inherit;font-size:12.5px;cursor:pointer;width:auto}
+  .mNotes .chip:hover{border-color:var(--brand);color:var(--brand)}
+  .mNotes .chip.bad:hover{border-color:#ff7a7a;color:#ff9b9b}
+  .mNotes textarea{min-height:46px;max-height:90px;resize:vertical;margin-top:8px}
+  .mNotes .hist{margin-top:8px;max-height:96px;overflow:auto;font-size:13px}
+  .mNotes .hist div{padding:5px 0;border-top:1px solid var(--line)}
+  .mNotes .hist small{color:var(--muted)}
+  .mNotes .hist button{background:none;border:0;color:var(--muted);cursor:pointer;width:auto;padding:0 4px}
+  .qnote{width:170px!important;min-width:120px;padding:7px 10px!important;font-size:13px!important}
+  .lastNote{margin-top:8px;font-size:12.5px;color:var(--muted);background:rgba(255,255,255,.04);border-left:3px solid var(--brand);border-radius:6px;padding:5px 9px;white-space:pre-wrap;word-break:break-word}
+  .lastNote b{color:var(--text)}
   .modal .top{display:flex;align-items:flex-start;gap:14px;padding:20px 22px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel-solid)}
   .modal .top .score{width:46px;height:46px;flex:0 0 46px;border-radius:12px;display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:17px;border:1px solid var(--line-2)}
   .modal .top h2{font-family:var(--display);font-size:19px;margin:0 0 6px}
@@ -239,6 +254,19 @@ window.addEventListener('storage',function(e){if(e.key==='sagiHR_theme')document
       </div>
       <button class="x" id="mClose" title="Закрыть">×</button>
     </div>
+    <div class="mNotes" id="mNotes">
+      <div class="row">
+        <select id="mStage" class="stage-sel" title="Статус"></select>
+        <button class="chip" data-chip="📞 Связался. ">📞 Связался</button>
+        <button class="chip" data-chip="💰 Высокий запрос по зарплате. ">💰 Высокая ЗП</button>
+        <button class="chip" data-chip="⏳ Перезвонить. ">⏳ Перезвонить</button>
+        <button class="chip" data-chip="📵 Не дозвонился. ">📵 Не дозвонился</button>
+        <button class="chip bad" data-chip="🚫 Не подходит: " data-stage="Не подходит">🚫 Не подходит</button>
+      </div>
+      <textarea id="mNoteText" placeholder="Заметка для себя: что сказал, какая зарплата, когда перезвонить…"></textarea>
+      <div class="row" style="margin-top:6px"><button class="wabtn" id="mNoteSave" style="width:auto">💾 Сохранить заметку</button><span id="mNoteMsg" style="color:var(--muted);font-size:12.5px"></span></div>
+      <div class="hist" id="mHist"></div>
+    </div>
     <div class="qa" id="mBody"></div>
   </div>
 </div>
@@ -307,9 +335,11 @@ function render(){
         '<div class="meta">'+(c.phone?'📱 '+esc(c.phone):'<span style="color:#ff9b9b">нет номера</span>')+(c.contact&&c.contact!==c.phone?' · '+esc(c.contact):'')+' · '+esc(c.source)+(c.howFound?' · узнал(а): '+esc(c.howFound):'')+'</div>'+
         '<span class="verdict '+verdictCls(c.verdict)+'">'+esc(c.verdict)+'</span>'+
         (c.summary?'<div class="sum">'+esc(c.summary)+'</div>':'')+
+        lastNoteHtml(c)+
         '<div class="acts">'+
           (wa?'<a class="wabtn" href="'+wa+'" target="_blank" rel="noopener">📱 WhatsApp</a>':'<span class="wabtn" aria-disabled="true">📱 нет номера</span>')+
           '<select class="stage-sel" data-id="'+c.id+'">'+stageOpts+'</select>'+
+          '<input class="qnote" data-qn="'+c.id+'" type="text" maxlength="500" placeholder="💬 Быстрая заметка + Enter" />'+
           '<button class="delbtn" data-del="'+c.id+'">🗑</button>'+
         '</div>'+
       '</div>';
@@ -330,6 +360,11 @@ function render(){
     }catch(ex){ alert(ex.message); s.value=prevStage; }
   }));
   grid.querySelectorAll('.stage-sel').forEach(s=>{ s.dataset.prev=s.value; });
+  grid.querySelectorAll('.qnote').forEach(inp=>inp.addEventListener('keydown',async e=>{
+    if(e.key!=='Enter') return; const t=inp.value.trim(); if(!t) return;
+    inp.disabled=true;
+    try{ await addNote(inp.dataset.qn,t); render(); }catch(ex){ alert(ex.message); inp.disabled=false; }
+  }));
   grid.querySelectorAll('.delbtn').forEach(b=>b.addEventListener('click',async e=>{
     if(!confirm('Удалить кандидата из воронки?')) return;
     try{ await api({action:'delete',id:e.target.dataset.del}); DATA=DATA.filter(x=>x.id!==e.target.dataset.del); render(); }catch(ex){ alert(ex.message); }
@@ -339,6 +374,61 @@ function render(){
     openCand(el.dataset.open);
   }));
 }
+const ME_KEY='sagiHR_myName';
+function myName(){ try{ return localStorage.getItem(ME_KEY)||''; }catch(e){ return ''; } }
+function fmtDt(ts){ return new Date(ts).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }
+function lastNoteHtml(c){
+  const l=(c.comments||[]); if(!l.length) return '';
+  const m=l[l.length-1];
+  return '<div class="lastNote">📝 <b>'+esc(m.text)+'</b><br><span>'+esc(m.by||'')+(m.by?' · ':'')+fmtDt(m.at)+(l.length>1?' · ещё '+(l.length-1):'')+'</span></div>';
+}
+async function addNote(id,text){
+  let by=myName();
+  if(!by){ by=(prompt('Ваше имя (подпишется под заметкой):','')||'').trim(); if(by){ try{ localStorage.setItem(ME_KEY,by); }catch(e){} } }
+  const d=await api({action:'comment',id,text,by});
+  const i=DATA.findIndex(x=>x.id===id); if(i>=0&&d.item) DATA[i]=Object.assign(DATA[i],d.item);
+  return d;
+}
+async function setStage(id,stage){
+  const body={action:'stage',id,stage};
+  if(stage==='Ушёл'){ const r=prompt('Почему уходит сотрудник? (необязательно)'); if(r===null) return false; if(r) body.exitReason=r; }
+  await api(body);
+  const c=DATA.find(x=>x.id===id); if(c) c.stage=stage;
+  return true;
+}
+let MODAL_ID=null;
+function renderHist(c){
+  const l=(c.comments||[]).slice().reverse();
+  $('#mHist').innerHTML=l.map(m=>'<div><span style="white-space:pre-wrap">'+esc(m.text)+'</span> <small>'+esc(m.by||'')+(m.by?' · ':'')+fmtDt(m.at)+'</small> <button data-delc="'+m.at+'" title="Удалить">×</button></div>').join('');
+  $('#mHist').querySelectorAll('[data-delc]').forEach(b=>b.onclick=async()=>{
+    if(!confirm('Удалить заметку?')) return;
+    try{ const d=await api({action:'delComment',id:MODAL_ID,at:Number(b.dataset.delc)}); const i=DATA.findIndex(x=>x.id===MODAL_ID); if(i>=0&&d.item) DATA[i]=Object.assign(DATA[i],d.item); renderHist(DATA[i]); render(); }catch(ex){ alert(ex.message); }
+  });
+}
+function setupNotes(c){
+  MODAL_ID=c.id;
+  $('#mStage').innerHTML=STAGES.map(s=>'<option'+(s===c.stage?' selected':'')+'>'+s+'</option>').join('');
+  $('#mNoteText').value=''; $('#mNoteMsg').textContent='';
+  renderHist(c);
+}
+document.addEventListener('click',e=>{
+  const ch=e.target.closest&&e.target.closest('#mNotes .chip'); if(!ch) return;
+  const ta=$('#mNoteText'); ta.value=(ta.value?ta.value.replace(/\s*$/,' '):'')+ch.dataset.chip; ta.focus();
+  if(ch.dataset.stage){ $('#mStage').value=ch.dataset.stage; $('#mStage').dispatchEvent(new Event('change')); }
+});
+document.addEventListener('change',async e=>{
+  if(e.target.id!=='mStage' || !MODAL_ID) return;
+  const sel=e.target, c=DATA.find(x=>x.id===MODAL_ID); const prev=c?c.stage:'';
+  try{ const ok=await setStage(MODAL_ID,sel.value); if(!ok){ sel.value=prev; return; } $('#mNoteMsg').textContent='Статус сохранён ✓'; render(); }
+  catch(ex){ alert(ex.message); sel.value=prev; }
+});
+document.addEventListener('click',async e=>{
+  if(!e.target.closest || !e.target.closest('#mNoteSave') || !MODAL_ID) return;
+  const t=$('#mNoteText').value.trim(); if(!t){ $('#mNoteMsg').textContent='Введите текст'; return; }
+  $('#mNoteMsg').textContent='Сохраняю…';
+  try{ await addNote(MODAL_ID,t); $('#mNoteText').value=''; $('#mNoteMsg').textContent='Сохранено ✓'; const c=DATA.find(x=>x.id===MODAL_ID); renderHist(c); render(); }
+  catch(ex){ $('#mNoteMsg').textContent='Ошибка: '+ex.message; }
+});
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m])); }
 function yearsWord(n){ n=parseInt(n,10); if(isNaN(n))return'лет'; const a=n%100, b=n%10; if(a>10&&a<15)return'лет'; if(b===1)return'год'; if(b>=2&&b<=4)return'года'; return'лет'; }
 
@@ -379,7 +469,9 @@ function openCand(id){
     html='<div class="none">Кандидат ещё не отвечал боту — ответов пока нет.</div>';
   }
   $('#mBody').innerHTML=html;
+  setupNotes(c);
   $('#modal').classList.add('open');
+  applyViewportSlice();
   const saleBtn=$('#mBody [data-ref-sale]');
   if(saleBtn) saleBtn.addEventListener('click',async()=>{
     try{ await api({action:'referralSale',id:saleBtn.dataset.refSale}); await load(); openCand(id); }catch(ex){ alert(ex.message); }
@@ -390,7 +482,7 @@ function openCand(id){
     try{ await api({action:'referralPaid',id:paidBtn.dataset.refPaid}); await load(); openCand(id); }catch(ex){ alert(ex.message); }
   });
 }
-function closeCand(){ $('#modal').classList.remove('open'); }
+function closeCand(){ $('#modal').classList.remove('open'); MODAL_ID=null; }
 $('#mClose').addEventListener('click',closeCand);
 $('#modal').addEventListener('click',e=>{ if(e.target.id==='modal') closeCand(); });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ closeCand(); closeFunnelList(); } });
@@ -553,6 +645,7 @@ function applyViewportSlice(){
     el.style.height=VP_SLICE.height+'px';
     el.style.bottom='auto';
   });
+  document.documentElement.style.setProperty('--sheetH',Math.max(320,VP_SLICE.height-48)+'px');
 }
 window.addEventListener('message', e=>{
   const d=e.data;
