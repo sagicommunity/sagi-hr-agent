@@ -122,7 +122,7 @@
   .mNotes .hist div{padding:5px 0;border-top:1px solid var(--line)}
   .mNotes .hist small{color:var(--muted)}
   .mNotes .hist button{background:none;border:0;color:var(--muted);cursor:pointer;width:auto;padding:0 4px}
-  .qnote{width:170px!important;min-width:120px;padding:7px 10px!important;font-size:13px!important}
+  .qnote{width:190px!important;min-width:120px;padding:7px 10px!important;font-size:13px!important}
   .lastNote{margin-top:8px;font-size:12.5px;color:var(--muted);background:rgba(255,255,255,.04);border-left:3px solid var(--brand);border-radius:6px;padding:5px 9px;white-space:pre-wrap;word-break:break-word}
   .lastNote b{color:var(--text)}
   .modal .top{display:flex;align-items:flex-start;gap:14px;padding:20px 22px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel-solid)}
@@ -332,14 +332,14 @@ function render(){
         '<div class="nm">'+esc(c.name)+'<span class="open">💬 ответы боту →</span></div>'+
         (c.vacancy?'<div class="vactag">🎯 '+esc(c.vacancy)+'</div>':'')+
         (c.referrerPhone?'<div class="vactag" style="background:rgba(25,227,154,.12);color:#19e39a">🎁 реферал · '+esc(c.referralBonusStatus||'ожидает')+'</div>':'')+
-        '<div class="meta">'+(c.phone?'📱 '+esc(c.phone):'<span style="color:#ff9b9b">нет номера</span>')+(c.contact&&c.contact!==c.phone?' · '+esc(c.contact):'')+' · '+esc(c.source)+(c.howFound?' · узнал(а): '+esc(c.howFound):'')+'</div>'+
+        '<div class="meta"><span title="Дата добавления">📅 '+(c.ts?fmtDt(c.ts)+' · '+ago(c.ts):'дата —')+'</span>'+' · '+(c.phone?'📱 '+esc(c.phone):'<span style="color:#ff9b9b">нет номера</span>')+(c.contact&&c.contact!==c.phone?' · '+esc(c.contact):'')+' · '+esc(c.source)+(c.howFound?' · узнал(а): '+esc(c.howFound):'')+'</div>'+
         '<span class="verdict '+verdictCls(c.verdict)+'">'+esc(c.verdict)+'</span>'+
         (c.summary?'<div class="sum">'+esc(c.summary)+'</div>':'')+
         lastNoteHtml(c)+
         '<div class="acts">'+
           (wa?'<a class="wabtn" href="'+wa+'" target="_blank" rel="noopener">📱 WhatsApp</a>':'<span class="wabtn" aria-disabled="true">📱 нет номера</span>')+
           '<select class="stage-sel" data-id="'+c.id+'">'+stageOpts+'</select>'+
-          '<input class="qnote" data-qn="'+c.id+'" type="text" maxlength="500" placeholder="💬 Быстрая заметка + Enter" />'+
+          '<input class="qnote" data-qn="'+c.id+'" type="text" maxlength="500" placeholder="💬 Заметка + Enter" />'+
           '<button class="delbtn" data-del="'+c.id+'">🗑</button>'+
         '</div>'+
       '</div>';
@@ -376,6 +376,7 @@ function render(){
 }
 const ME_KEY='sagiHR_myName';
 function myName(){ try{ return localStorage.getItem(ME_KEY)||''; }catch(e){ return ''; } }
+function ago(ts){ const d=Math.floor((Date.now()-ts)/86400000); return d<=0?'сегодня':(d===1?'вчера':d+' дн. назад'); }
 function fmtDt(ts){ return new Date(ts).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }
 function lastNoteHtml(c){
   const l=(c.comments||[]); if(!l.length) return '';
