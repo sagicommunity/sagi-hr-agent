@@ -398,6 +398,11 @@
       <span id="cabHello">Кабинет</span>
       <span class="tag" id="cabRole"></span>
     </div>
+    <div id="kbBox" style="position:sticky;top:0;z-index:30;margin:12px 0 14px;padding:8px 0;background:var(--bg,transparent)">
+      <input id="kbSearch" type="search" autocomplete="off" placeholder="🔍 Поиск по базе знаний: например, «отработка возражений», «скрипт звонка», «CRM»"
+        style="width:100%;padding:13px 16px;border-radius:14px;border:1px solid var(--line-2);background:var(--panel-solid,var(--panel));color:var(--text);font:inherit;font-size:15px;outline:none" />
+      <div id="kbResults" class="hidden" style="margin-top:8px;max-height:60vh;overflow:auto;border:1px solid var(--line-2);border-radius:14px;background:var(--panel-solid,var(--panel))"></div>
+    </div>
 
     <div class="card" style="margin-bottom:6px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
@@ -1271,13 +1276,89 @@ $('#lbBack').onclick=()=>{ if(CUR) renderCabinet(CUR); else show('screen-cabinet
 
 /* ---- LESSON READER ---- */
 let curLesson=null;
-function openLesson(id){
+/* ---- Поиск по базе знаний (2026-12-18): по всем доступным модулям, включая правки руководителя ---- */
+function kbNorm(t){ return String(t||'').toLowerCase().replace(/ё/g,'е'); }
+function kbStem(w){ return w.length>6?w.slice(0,-3):(w.length>4?w.slice(0,-2):(w.length>3?w.slice(0,-1):w)); }
+function kbPlain(html){ const d=document.createElement('div'); d.innerHTML=String(html||'').replace(/<\/(p|li|h\d|div|tr)>/gi,'$& '); return (d.textContent||'').replace(/\s+/g,' ').trim(); }
+function kbDocs(){
+  const isMgr=CUR&&CUR.role==='manager';
+  const mods=isMgr?BASIC.concat(ADV):BASIC;
+  return mods.map(m=>{
+    const q=(m.quiz||[]).map(x=>x.q+' '+(x.options||[]).join(' ')).join(' ');
+    const body=kbPlain(m.content);
+    return {id:m.id,title:m.title||'',desc:m.desc||'',body:body+' '+q,tN:kbNorm(m.title),dN:kbNorm(m.desc),bN:kbNorm(body+' '+q)};
+  });
+}
+function kbEsc(x){ return String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function kbMark(text,stems){
+  let out=kbEsc(text);
+  stems.forEach(st=>{ if(!st) return; out=out.replace(new RegExp('('+st.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'[а-яa-z0-9]*)','gi'),'<mark style="background:rgba(25,227,154,.3);color:inherit;border-radius:3px;padding:0 1px">$1</mark>'); });
+  return out;
+}
+function kbSearch(q){
+  const words=kbNorm(q).split(/[^a-zа-я0-9]+/).filter(w=>w.length>1);
+  if(!words.length) return {items:[],stems:[]};
+  const stems=words.map(kbStem);
+  const res=[];
+  kbDocs().forEach(d=>{
+    let score=0,hit=0;
+    stems.forEach(st=>{
+      let sc=0;
+      if(d.tN.includes(st)) sc+=10;
+      if(d.dN.includes(st)) sc+=5;
+      const n=d.bN.split(st).length-1; if(n) sc+=Math.min(n,8);
+      if(sc){ hit++; score+=sc; }
+    });
+    if(!hit) return;
+    if(hit<stems.length) score=score/3; // не все слова — ниже в выдаче
+    let snip='';
+    const first=stems.map(st=>d.bN.indexOf(st)).filter(i=>i>=0).sort((a,b)=>a-b)[0];
+    if(first!=null){ const a=Math.max(0,first-70); snip=(a>0?'…':'')+d.body.slice(a,first+150)+(first+150<d.body.length?'…':''); }
+    else snip=d.desc;
+    res.push({id:d.id,title:d.title,snip,score,all:hit===stems.length});
+  });
+  res.sort((a,b)=>b.score-a.score);
+  return {items:res.slice(0,12),stems};
+}
+function kbRender(){
+  const q=$('#kbSearch').value.trim(), box=$('#kbResults');
+  if(q.length<2){ box.classList.add('hidden'); box.innerHTML=''; return; }
+  const {items,stems}=kbSearch(q);
+  box.classList.remove('hidden');
+  if(!items.length){ box.innerHTML='<div style="padding:14px 16px;color:var(--muted)">Ничего не нашлось. Попробуйте другое слово, например «возражение», «скрипт», «встреча».</div>'; return; }
+  box.innerHTML=items.map((r,i)=>'<div class="kbRes" data-id="'+kbEsc(r.id)+'" style="padding:12px 16px;cursor:pointer;'+(i?'border-top:1px solid var(--line);':'')+'"><div style="font-weight:700">'+kbMark(r.title,stems)+'</div><div style="color:var(--muted);font-size:13px;margin-top:3px;line-height:1.45">'+kbMark(r.snip,stems)+'</div></div>').join('');
+  box.querySelectorAll('.kbRes').forEach(el=>el.onclick=()=>{ openLesson(el.dataset.id,stems); });
+}
+(function(){
+  let t=null; const inp=document.getElementById('kbSearch'); if(!inp) return;
+  inp.addEventListener('input',()=>{ clearTimeout(t); t=setTimeout(kbRender,150); });
+  inp.addEventListener('keydown',e=>{ if(e.key==='Escape'){ inp.value=''; kbRender(); } });
+})();
+function kbHighlightIn(root,stems){
+  if(!stems||!stems.length) return;
+  const re=new RegExp('('+stems.map(st=>st.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')[а-яёa-z0-9]*','gi');
+  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT); const nodes=[]; let n;
+  while((n=w.nextNode())) nodes.push(n);
+  let first=null;
+  nodes.forEach(node=>{
+    const txt=node.nodeValue; if(!txt.trim()) return;
+    const norm=txt.replace(/ё/g,'е').replace(/Ё/g,'Е');
+    re.lastIndex=0; if(!re.test(norm)) return;
+    const span=document.createElement('span'); let html='',last=0,m; re.lastIndex=0;
+    while((m=re.exec(norm))){ html+=kbEsc(txt.slice(last,m.index))+'<mark style="background:rgba(25,227,154,.35);color:inherit;border-radius:3px;padding:0 1px">'+kbEsc(txt.slice(m.index,m.index+m[0].length))+'</mark>'; last=m.index+m[0].length; if(m[0].length===0) re.lastIndex++; }
+    html+=kbEsc(txt.slice(last)); span.innerHTML=html; node.parentNode.replaceChild(span,node);
+    if(!first) first=span.querySelector('mark');
+  });
+  if(first) setTimeout(()=>first.scrollIntoView({behavior:'smooth',block:'center'}),80);
+}
+function openLesson(id,hl){
   const m=byId(id); if(!m){ return; }
   curLesson=m;
   const done = !!((CUR&&CUR.progress)||{})[id];
   $('#lesTitle').textContent=m.title;
   $('#lesDesc').textContent=m.desc||'';
   $('#lesContent').innerHTML=m.content||'<p>Материал скоро появится.</p>';
+  if(Array.isArray(hl)&&hl.length){ kbHighlightIn($('#lesContent'),hl); }
   const qWrap=$('#lesQuiz'); qWrap.innerHTML='';
   if(m.quiz && m.quiz.length){
     qWrap.innerHTML='<div class="sectitle" style="margin-top:6px">📝 Проверка ('+m.quiz.length+' вопр.)</div>';
