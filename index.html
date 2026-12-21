@@ -545,6 +545,7 @@
             <button class="rfBtn" data-role="manager">🎓 Стажировка</button>
             <button class="rfBtn" data-role="candidate">🗂 Только кандидаты</button>
             <button class="rfBtn dueBtn" id="dueFilter" title="Только с невыполненными задачами" style="margin-left:8px">⏰ Задачи</button>
+            <button class="rfBtn dueBtn" id="grantBtn" title="Выдать доступ к обучению: логин = номер телефона, пароль создаст система" style="margin-left:8px;border-color:var(--brand);color:var(--brand)">➕ Выдать доступ</button>
             <button class="rfBtn dueBtn" id="refreshBtn" title="Обновить список" style="margin-left:8px">🔄 Обновить</button><span class="sub" id="liveStamp" style="margin:0 0 0 8px"></span>
             <select id="ownerFilter" title="Фильтр по РОПу" style="margin-left:8px;background:var(--panel-2);color:var(--text);border:1px solid var(--line-2);border-radius:999px;padding:7px 12px;font:inherit;font-size:13px"><option value="">РОП: все</option></select>
           </div>
@@ -786,7 +787,7 @@
     <textarea id="cmComText" placeholder="Например: дозвонился, перезвонить завтра в 15:00"></textarea>
     <div class="cmRow"><button class="btn small" id="cmComAdd">Добавить комментарий</button><span class="sub" id="cmComMsg" style="margin:0"></span></div>
     <div id="cmBody"></div>
-    <div class="cmRow" id="cmGotoRow"><button class="btn sec small" id="cmGoto">🗂 Открыть в пайплайне найма →</button></div>
+    <div class="cmRow" id="cmGotoRow"><button class="btn small" id="cmGrant">🔑 Выдать доступ к обучению</button><button class="btn sec small" id="cmGoto">🗂 Открыть в пайплайне найма →</button></div>
   </div>
 </div>
 <script>
@@ -2231,6 +2232,54 @@ function openCandModal(id){
   $('#candModal').classList.add('open');
   bossLiveTick(true); // подтянуть свежие комментарии/задачи, пока окно открыто
 }
+/* ---- Выдача доступа к обучению (2026-12-22): логин = телефон, пароль создаёт система ---- */
+function grantEsc(x){ return String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function openGrant(name,phone){
+  let m=document.getElementById('grantModal'); if(m) m.remove();
+  m=document.createElement('div'); m.id='grantModal';
+  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:100000;display:flex;align-items:flex-start;justify-content:center;padding:40px 14px;overflow:auto';
+  m.innerHTML='<div style="background:var(--panel-solid,#11151c);border:1px solid var(--line-2);border-radius:18px;max-width:460px;width:100%;padding:20px 22px">'+
+    '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">🔑 Выдать доступ к обучению</b><button id="grClose" style="background:none;border:0;color:var(--muted);font-size:24px;cursor:pointer">×</button></div>'+
+    '<div class="sub" style="margin:6px 0 12px">Логин будет номером телефона, пароль система создаст сама.</div>'+
+    '<div id="grForm"><input id="grName" type="text" placeholder="Имя и фамилия" maxlength="80" style="width:100%;margin-bottom:8px" value="'+grantEsc(name||'')+'" />'+
+    '<input id="grPhone" type="tel" placeholder="Телефон, например +7 707 123 45 67" maxlength="30" style="width:100%;margin-bottom:8px" value="'+grantEsc(phone||'')+'" />'+
+    '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="grGo">Выдать доступ</button><span class="sub" id="grMsg" style="margin:0"></span></div></div>'+
+    '<div id="grRes" style="display:none"></div></div>';
+  document.body.appendChild(m);
+  const close=()=>m.remove();
+  document.getElementById('grClose').onclick=close;
+  m.onclick=e=>{ if(e.target===m) close(); };
+  const run=async(reset)=>{
+    const n=document.getElementById('grName').value.trim(), p=document.getElementById('grPhone').value.trim(), msg=document.getElementById('grMsg');
+    if(!n||!p){ msg.textContent='Заполните имя и телефон'; return; }
+    msg.textContent='Создаю…';
+    try{
+      const r=await fetch('/api/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'adminCreate',password:BOSS_PW,name:n,phone:p,reset:!!reset})});
+      const d=await r.json();
+      if(r.status===409){
+        msg.innerHTML='Доступ для этого номера уже есть ('+grantEsc(d.name||'')+'). <a href="#" id="grReset">Выдать новый пароль</a>';
+        document.getElementById('grReset').onclick=e=>{ e.preventDefault(); run(true); };
+        return;
+      }
+      if(!r.ok||!d.ok) throw new Error(d.error||'Ошибка');
+      const text='Здравствуйте, '+d.name.split(' ')[0]+'! Вот ваш доступ к обучению Sagi.\nСсылка hr.sagibonus.com\nЛогин '+d.login+'\nПароль '+d.password+'\nВ поле логина можно вводить номер телефона.';
+      document.getElementById('grForm').style.display='none';
+      const res=document.getElementById('grRes'); res.style.display='block';
+      res.innerHTML='<div style="font-weight:700;margin-bottom:6px">'+(d.created?'Доступ создан ✓':'Новый пароль выдан ✓')+'</div>'+
+        '<pre id="grText" style="white-space:pre-wrap;background:var(--panel-2);border:1px solid var(--line-2);border-radius:12px;padding:12px;font:inherit;font-size:14px;margin:0 0 10px">'+grantEsc(text)+'</pre>'+
+        '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" id="grCopy">📋 Скопировать</button><a class="btn sec small" target="_blank" rel="noopener" href="https://wa.me/'+d.login+'?text='+encodeURIComponent(text)+'">📱 Отправить в WhatsApp</a></div>'+
+        '<div class="sub" style="margin-top:8px">Пароль виден только сейчас. Потом его можно только выдать заново.</div>';
+      document.getElementById('grCopy').onclick=async e=>{ try{ await navigator.clipboard.writeText(text); e.target.textContent='Скопировано ✓'; }catch(x){} };
+      try{ bossLiveTick(true); }catch(e){}
+    }catch(e){ msg.textContent='Ошибка: '+e.message; }
+  };
+  document.getElementById('grGo').onclick=()=>run(false);
+}
+document.addEventListener('click',e=>{
+  if(e.target.closest&&e.target.closest('#grantBtn')){ openGrant('',''); }
+  const g=e.target.closest&&e.target.closest('#cmGrant');
+  if(g){ const c=(CANDIDATES||[]).find(x=>String(x.id)===String(CM_ID)); openGrant(c?c.name:'',c?(c.phone||c.contact||''):''); }
+});
 function closeCandModal(){ $('#candModal').classList.remove('open'); CM_ID=null; CM_USER=null; }
 $('#cmClose').onclick=closeCandModal;
 $('#candModal').addEventListener('click',e=>{ if(e.target.id==='candModal') closeCandModal(); });

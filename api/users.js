@@ -37,6 +37,16 @@ async function redis(cmd) {
 }
 
 const uKey = login => 'hr:user:' + login;
+// 2026-12-22: логином может быть номер телефона в любом написании (+7 707..., 8 707..., 707...) —
+// приводим к 7XXXXXXXXXX, чтобы вход и выдача доступа находили один и тот же аккаунт.
+function normPhoneLogin(s) {
+  const raw = (s || '').toString().trim();
+  if (!/^[+\d\s()\-]{9,}$/.test(raw)) return null;
+  let d = raw.replace(/\D/g, '');
+  if (d.length === 11 && d[0] === '8') d = '7' + d.slice(1);
+  else if (d.length === 10) d = '7' + d;
+  return (d.length >= 11 && d.length <= 15) ? d : null;
+}
 const norm = s => (s || '').toString().trim().toLowerCase();
 
 // 2026-09-08, по прямому указанию Sagi: раньше «стажировка» (10 продвинутых модулей, ADV)
@@ -187,10 +197,45 @@ export default async function handler(req, res) {
       return;
     }
 
+    // ── ВЫДАЧА ДОСТУПА РУКОВОДИТЕЛЕМ (2026-12-22) ──
+    // adminCreate { password(РОП), name, phone, role?, reset? } -> { ok, login, password, created }
+    // Логин = номер телефона (7XXXXXXXXXX), пароль генерирует система (6 цифр). Если аккаунт уже есть:
+    // без reset вернёт 409, с reset:true выдаст новый пароль тому же аккаунту (прогресс сохраняется).
+    if (action === 'adminCreate') {
+      const auth = await bossAuth(body.password);
+      if (!auth) { res.status(403).json({ error: 'Неверный пароль РОПа' }); return; }
+      const name = (body.name || '').toString().trim().slice(0, 80);
+      const login = normPhoneLogin(body.phone);
+      const role = body.role === 'manager' ? 'manager' : 'trainee';
+      if (!name || !login) { res.status(400).json({ error: 'Нужны имя и номер телефона цифрами, например +7 707 123 45 67' }); return; }
+      const plain = String(crypto.randomInt(100000, 1000000));
+      const salt = crypto.randomBytes(8).toString('hex');
+      let u = await getUser(login);
+      let created = false;
+      if (u) {
+        if (!body.reset) { res.status(409).json({ error: 'Доступ для этого номера уже выдан', exists: true, login, name: u.name }); return; }
+        u.passHash = hashPass(plain, salt); u.salt = salt; u.token = newToken();
+        await putUser(u);
+      } else {
+        u = { name, login, role, salt, passHash: hashPass(plain, salt), token: newToken(), progress: {}, points: 0, createdAt: Date.now(), lastSeen: Date.now(), hhNegId: null, phone: login, grantedBy: auth.name || '', grantedAt: Date.now() };
+        try {
+          const found = await findCandidateAnswers(u);
+          if (found) {
+            u.intakeAnswers = found.text; u.intakeVacancy = found.vacancy; u.candId = found.candId; u.howFound = found.howFound; u.age = found.age; u.ageOutOfRange = found.ageOutOfRange;
+            try { await bumpCandidateStage(found.candId, ['Новый', 'Ожидает ответа', 'Ответил', 'Приглашён'], 'Обучение'); } catch (e) {}
+          }
+        } catch (e) {}
+        await putUser(u);
+        created = true;
+      }
+      res.status(200).json({ ok: true, created, login, password: plain, name: u.name });
+      return;
+    }
+
     // ── РЕГИСТРАЦИЯ ──
     if (action === 'register') {
       const name = (body.name || '').toString().trim();
-      const login = norm(body.login);
+      const login = normPhoneLogin(body.login) || norm(body.login);
       const password = (body.password || '').toString();
       const role = body.role === 'manager' ? 'manager' : 'trainee';
       if (!name || !login || !password) { res.status(400).json({ error: 'Заполните все поля.' }); return; }
@@ -224,7 +269,8 @@ export default async function handler(req, res) {
     if (action === 'login') {
       const login = norm(body.login);
       const password = (body.password || '').toString();
-      const u = await getUser(login);
+      const pl = normPhoneLogin(body.login);
+      const u = (pl && await getUser(pl)) || await getUser(login);
       if (!u) { res.status(404).json({ error: 'Пользователь не найден. Зарегистрируйтесь.' }); return; }
       if (hashPass(password, u.salt) !== u.passHash) { res.status(403).json({ error: 'Неверный пароль.' }); return; }
       u.token = newToken(); u.lastSeen = Date.now();
