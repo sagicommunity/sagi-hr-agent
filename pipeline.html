@@ -212,7 +212,7 @@ window.addEventListener('storage',function(e){if(e.key==='sagiHR_theme')document
     <select id="fVacancy"><option value="">Все вакансии</option></select>
     <select id="fStage"><option value="">Все стадии</option></select>
     <select id="fSort"><option value="score">Сортировка: по баллу</option><option value="ts">по дате</option><option value="vacancy">по вакансии</option></select>
-    <input id="fSearch" type="search" name="cand-search" autocomplete="off" data-lpignore="true" placeholder="Поиск по имени/телефону…" />
+    <input id="fSearch" type="search" name="cand-search" autocomplete="off" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')" placeholder="Поиск по имени/телефону…" />
     <select id="fAge"><option value="">Все возрасты</option><option value="out">⚠️ Вне 20–35 лет</option></select>
     <select id="fRef"><option value="">Все (рефералы и нет)</option><option value="ref">🎁 Только рефералы</option><option value="pending">🎁 К выплате</option></select>
   </div>
@@ -226,7 +226,7 @@ window.addEventListener('storage',function(e){if(e.key==='sagiHR_theme')document
     <h2>🔒 Пайплайн найма</h2>
     <p>Доступ для рекрутера/РОПа. Введите пароль.</p>
     <div class="err" id="gateErr"></div>
-    <input id="gatePass" type="password" placeholder="Пароль РОПа" />
+    <input id="gatePass" type="password" name="gate-pw-x" autocomplete="new-password" data-lpignore="true" placeholder="Пароль РОПа" />
     <div style="margin-top:14px;display:flex;justify-content:flex-end"><button class="btn" id="gateBtn">Войти</button></div>
   </div>
 </div>
@@ -573,7 +573,14 @@ $('#gatePass').addEventListener('keydown',e=>{ if(e.key==='Enter') unlock(); });
 })();
 
 // controls
-['#fVacancy','#fStage','#fSort','#fSearch','#fAge','#fRef'].forEach(s=>$(s).addEventListener('input',render));
+// 2026-12-21: Chrome подставлял логин «admin» из скрытого поля пароля в поиск — список становился пустым.
+// Поле открывается для ввода только по клику, а автоподстановка без ввода руками сбрасывается.
+let SEARCH_TYPED=false;
+$('#fSearch').addEventListener('keydown',()=>{ SEARCH_TYPED=true; });
+$('#fSearch').addEventListener('paste',()=>{ SEARCH_TYPED=true; });
+function clearAutofill(){ const f=$('#fSearch'); if(f && !SEARCH_TYPED && f.value){ f.value=''; render(); } }
+[300,1200,3000].forEach(t=>setTimeout(clearAutofill,t));
+['#fVacancy','#fStage','#fSort','#fSearch','#fAge','#fRef'].forEach(s=>$(s).addEventListener('input',()=>{ if(s==='#fSearch' && !SEARCH_TYPED && $('#fSearch').value){ clearAutofill(); return; } render(); }));
 $('#addBtn').addEventListener('click',()=>{ const b=$('#addbox'); b.style.display=b.style.display==='block'?'none':'block'; });
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
   document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on')); t.classList.add('on');
