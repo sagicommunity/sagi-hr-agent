@@ -212,7 +212,7 @@ window.addEventListener('storage',function(e){if(e.key==='sagiHR_theme')document
     <select id="fVacancy"><option value="">Все вакансии</option></select>
     <select id="fStage"><option value="">Все стадии</option></select>
     <select id="fSort"><option value="score">Сортировка: по баллу</option><option value="ts">по дате</option><option value="vacancy">по вакансии</option></select>
-    <input id="fSearch" placeholder="Поиск по имени/телефону…" />
+    <input id="fSearch" type="search" name="cand-search" autocomplete="off" data-lpignore="true" placeholder="Поиск по имени/телефону…" />
     <select id="fAge"><option value="">Все возрасты</option><option value="out">⚠️ Вне 20–35 лет</option></select>
     <select id="fRef"><option value="">Все (рефералы и нет)</option><option value="ref">🎁 Только рефералы</option><option value="pending">🎁 К выплате</option></select>
   </div>
