@@ -262,6 +262,7 @@ window.addEventListener('storage',function(e){if(e.key==='sagiHR_theme')document
         <button class="chip" data-chip="⏳ Перезвонить. ">⏳ Перезвонить</button>
         <button class="chip" data-chip="📵 Не дозвонился. ">📵 Не дозвонился</button>
         <button class="chip bad" data-chip="🚫 Не подходит: " data-stage="Не подходит">🚫 Не подходит</button>
+        <button class="chip" data-chip="♻️ Дубль анкеты. " data-stage="Дубль">♻️ Дубль</button>
       </div>
       <textarea id="mNoteText" placeholder="Заметка для себя: что сказал, какая зарплата, когда перезвонить…"></textarea>
       <div class="row" style="margin-top:6px"><button class="wabtn" id="mNoteSave" style="width:auto">💾 Сохранить заметку</button><span id="mNoteMsg" style="color:var(--muted);font-size:12.5px"></span></div>
@@ -301,7 +302,7 @@ function verdictCls(v){ return /брать/i.test(v)?'v-take':(/отказ/i.tes
 // Для стадий отказа/ухода текста нет — остаётся прежнее поведение (waMessage из записи).
 function candWaText(name, stage){
   const st=String(stage||'');
-  if(st==='Отказ'||st==='Не подходит'||st==='Ушёл') return '';
+  if(st==='Отказ'||st==='Не подходит'||st==='Ушёл'||st==='Дубль') return '';
   const f=String(name||'').trim().split(/\s+/)[0]||'';
   return 'Здравствуйте'+(f?', '+f:'')+'! Спасибо, вашу анкету получили и посмотрели. Приглашаем вас пройти обучение. Зарегистрируйтесь по ссылке hr.sagibonus.com/?start=1 и проходите базовую программу, обычно это занимает около часа. Наставника и стажировку подключим после неё. Если появятся вопросы, просто напишите мне здесь.';
 }
@@ -309,13 +310,13 @@ function candWaText(name, stage){
 function render(){
   const grid=$('#grid'); grid.innerHTML='';
   const fs=$('#fStage').value, fv=$('#fVacancy').value, q=$('#fSearch').value.toLowerCase().trim(), sort=$('#fSort').value, fa=$('#fAge').value, fr=$('#fRef').value;
-  let items=DATA.filter(c=>(!fs||c.stage===fs)&&(!fv||c.vacancy===fv)&&(!q||(c.name+' '+c.contact+' '+c.phone).toLowerCase().includes(q))&&(!fa||(c.age!=null&&c.age!==''&&(c.age<20||c.age>35)))&&(!fr||(fr==='ref'?!!c.referrerPhone:c.referralBonusStatus==='к выплате')));
+  let items=DATA.filter(c=>(fs?c.stage===fs:c.stage!=='Дубль')&&(!fv||c.vacancy===fv)&&(!q||(c.name+' '+c.contact+' '+c.phone).toLowerCase().includes(q))&&(!fa||(c.age!=null&&c.age!==''&&(c.age<20||c.age>35)))&&(!fr||(fr==='ref'?!!c.referrerPhone:c.referralBonusStatus==='к выплате')));
   items.sort((a,b)=>{
     if(sort==='ts') return b.ts-a.ts;
     if(sort==='vacancy'){ const v=(a.vacancy||'').localeCompare(b.vacancy||''); return v!==0 ? v : ((b.score??-1)-(a.score??-1)); }
     return (b.score??-1)-(a.score??-1);
   });
-  $('#cnt').textContent=DATA.length+' кандидат.';
+  $('#cnt').textContent=DATA.filter(c=>c.stage!=='Дубль').length+' кандидат.';
   $('#empty').style.display=items.length?'none':'block';
   for(const c of items){
     const card=document.createElement('div'); card.className='card'; card.dataset.id=c.id;

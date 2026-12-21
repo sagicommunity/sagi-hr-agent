@@ -1492,7 +1492,7 @@ const CAND_STAGE_TAG={
   'Новый':['—',''], 'Ожидает ответа':['📨 Ждём ответа',''], 'Ответил':['💬 Ответил',''], 'Приглашён':['✉️ Приглашён',''],
   'Обучение':['📘 Обучение','tr'], 'Стажировка':['🎓 Стажировка','mg'], 'Трудоустроен':['✅ Трудоустроен','mg'],
   'На связи':['💬 На связи',''], 'Квалификация':['🔎 Квалификация',''], 'Интервью':['🗣 Интервью',''], 'Оффер':['📄 Оффер','mg'],
-  'Не подходит':['❌ Не подходит','warn'], 'Отказ':['🚫 Отказ','warn'], 'Ушёл':['👋 Ушёл','warn'],
+  'Не подходит':['❌ Не подходит','warn'], 'Отказ':['🚫 Отказ','warn'], 'Ушёл':['👋 Ушёл','warn'], 'Дубль':['♻️ Дубль','warn'],
 };
 function renderBoss(users, skipStatsFetch){
   users=users||[];
@@ -1528,6 +1528,7 @@ function renderBoss(users, skipStatsFetch){
   const registeredCandIds=new Set(users.map(u=>u.candId).filter(Boolean));
   const registeredPhones=new Set(users.map(u=>digitsOnly(u.phone)).filter(Boolean));
   const openCandidates=(CANDIDATES||[]).filter(c=>{
+    if(c.stage==='Дубль') return false; // дубли анкет не считаем и не показываем в списках
     if(c.id && registeredCandIds.has(c.id)) return false;
     const cp=digitsOnly(c.phone);
     if(cp && registeredPhones.has(cp)) return false;
@@ -2182,7 +2183,7 @@ $('#f-boss-login')&&$('#f-boss-login').addEventListener('keydown',e=>{ if(e.key=
 
 /* ---- Окно кандидата (2026-11-11): стадия, ответы, смена статуса, не уходя со списка ---- */
 let CM_ID=null;
-const CM_STAGES=['Новый','Ожидает ответа','Ответил','Приглашён','Обучение','Стажировка','Трудоустроен','На связи','Квалификация','Интервью','Оффер','Не подходит','Отказ','Ушёл'];
+const CM_STAGES=['Новый','Ожидает ответа','Ответил','Приглашён','Обучение','Стажировка','Трудоустроен','На связи','Квалификация','Интервью','Оффер','Не подходит','Отказ','Ушёл','Дубль'];
 let CM_USER=null; // login зарегистрированного сотрудника, если карточка открыта для него (а не для кандидата)
 function cmSetUserMode(on){ ['#cmStageRow','#cmGotoRow'].forEach(s=>{ const e=$(s); if(e) e.style.display=on?'none':''; }); }
 function openUserCrm(login){
