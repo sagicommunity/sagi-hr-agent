@@ -10,7 +10,7 @@ const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL 
 const R_TOK = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
 const CAND_KEY = 'hr:candidates';
 
-import { sendWA, HR_WA, extractPhone } from './_wa.js';
+import { sendWA, HR_WA, extractPhone, waDigits } from './_wa.js';
 import { randomBytes } from 'crypto';
 
 async function redis(cmd) {
@@ -320,6 +320,12 @@ export default async function handler(req, res) {
     if (!name || !contact) {
       res.status(400).json({ error: 'Заполните, пожалуйста, имя и контакт — иначе не сможем связаться.' }); return;
     }
+    // 2026-12-21: телефон обязателен и хранится отдельным полем — по нему анкета потом связывается с профилем
+    // в обучении (api/users.js ищет по последним 10 цифрам).
+    const phoneNorm = waDigits(contact);
+    if (!phoneNorm) {
+      res.status(400).json({ error: 'Укажите номер телефона или WhatsApp цифрами, например +7 707 123 45 67. По нему мы свяжемся и привяжем ваш прогресс.' }); return;
+    }
 
     const expQLabel = isSuccess ? 'Опыт работы с текущими клиентами / удержанием'
       : isSupport ? 'Опыт в техподдержке / клиентском сервисе'
@@ -402,7 +408,7 @@ export default async function handler(req, res) {
     const invited = isSuccess ? (successMatchKnown && evaln.matchPercent >= SUCCESS_MATCH_THRESHOLD) : true;
     const rec = {
       id: refId || (Date.now().toString(36) + Math.random().toString(36).slice(2, 7)),
-      name, contact, phone: '', vacancy: vacTitle,
+      name, contact, phone: phoneNorm, vacancy: vacTitle,
       source: (source ? source + ' · ' : 'форма отклика · ') + vacTitle, howFound: source || null,
       // 2026-08-19: возраст теперь вводит сам кандидат (поле формы), а не угадывает ИИ из резюме —
       // резюме больше не запрашиваем. Пометка вне 20-35 лет — НЕ авто-отказ, юридически рискован

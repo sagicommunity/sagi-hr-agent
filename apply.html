@@ -110,7 +110,8 @@
 
         <div class="field">
           <label>Телефон / WhatsApp <span class="req">*</span></label>
-          <input id="contact" maxlength="120" placeholder="+7 7__ ___ __ __" required />
+          <input id="contact" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="+7 7__ ___ __ __" required />
+          <div style="font-size:12px;opacity:.7;margin-top:4px">Только номер телефона. По нему мы привяжем вашу анкету к обучению.</div>
         </div>
 
         <div class="field">
@@ -496,6 +497,7 @@ form.addEventListener('submit', async e => {
     refId: refId,
     viaPersonalLink: viaPersonalLink,
   };
+  { const d=String(payload.contact||'').replace(/\D/g,''); if(!(d.length>=10&&d.length<=15)){ err.textContent='Укажите номер телефона цифрами, например +7 707 123 45 67'; return; } }
   if (!payload.name || !payload.contact || !payload.city || !payload.source || !payload.expSales || !payload.techReady || !payload.noCombine || !payload.startWhen || (needAiComfort && !payload.aiComfort) || (needKazakh && !payload.kazakh) || (needSupportExtra && (!payload.cashIntegration || !payload.bitrix24 || !payload.productManagement || !payload.workSchedule || !payload.literacy))) {
     err.textContent = 'Заполните, пожалуйста, все обязательные поля (отмечены *).';
     err.style.display = 'block';
