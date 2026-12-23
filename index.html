@@ -2436,13 +2436,19 @@ function myRender(force){
       '<td style="min-width:240px">'+(last?'<div class="comPrev" title="'+esc(last.text)+'">'+esc(last.text)+'</div><div class="eduSub">'+esc(last.by||'')+' · '+esc(fmtFull(last.at))+(cm.length>1?' · всего '+cm.length:'')+'</div>'+(cm.length>1?'<details style="margin-top:4px"><summary class="eduSub" style="cursor:pointer">вся история ('+cm.length+')</summary>'+cm.slice().reverse().map(m=>'<div style="border-top:1px solid var(--line);padding:4px 0;font-size:13px"><div style="white-space:pre-wrap">'+esc(m.text)+'</div><div class="eduSub">'+esc(m.by||'')+' · '+esc(fmtFull(m.at))+'</div></div>').join('')+'</details>':''):'<span style="color:var(--muted)">нет комментариев</span>')+
         '<div style="display:flex;gap:6px;margin-top:6px"><input class="myC" placeholder="Новый комментарий…" maxlength="1000" /><button class="btn sec small myCB" style="width:auto">＋</button></div></td>'+
       '<td>'+taskTagHtml(o)+'</td>'+
-      '<td>'+(none?'<button class="btn small myTake" style="width:auto">Взять себе</button> ':'')+'<button class="btn sec small myOpen" style="width:auto" title="Карточка: задачи, РОП, детали">📋</button></td></tr>';
+      '<td>'+(none?'<button class="btn small myTake" style="width:auto">Взять себе</button> ':'')+'<button class="btn sec small myOpen" style="width:auto" title="Карточка: задачи, РОП, детали">📋</button>'+(p.c?' <button class="btn sec small myDel" style="width:auto;color:#ff6b6b;border-color:#ff6b6b" title="Удалить кандидата">🗑</button>':'')+'</td></tr>';
   }).join('')+'</tbody></table>';
   wrap.querySelectorAll('tbody tr').forEach(tr=>{ const p=shown[Number(tr.dataset.i)];
     tr.querySelector('.myS').onchange=async function(){ const v=this.value; let reason=''; if(v==='Отказ'){ const r=myPickReason(); if(r===null){ myRender(true); return; } reason=r; } const by=myBy(); try{ await myCall(p,{action:'ropStatus',status:v,reason:reason,by:by}); }catch(e){ alert(e.message); myRender(true); } };
     const add=async()=>{ const inp=tr.querySelector('.myC'), text=inp.value.trim(); if(!text) return; const by=myBy(); try{ await myCall(p,{action:'comment',text:text,by:by}); }catch(e){ alert(e.message); } };
     tr.querySelector('.myCB').onclick=add; tr.querySelector('.myC').onkeydown=e=>{ if(e.key==='Enter') add(); };
     tr.querySelector('.myOpen').onclick=()=>{ if(p.c) openCandModal(p.c.id); else openUserCrm(p.u.login); };
+    const dl=tr.querySelector('.myDel'); if(dl) dl.onclick=async()=>{
+      if(!p.c) return;
+      if(!confirm('Удалить кандидата «'+(p.name||'без имени')+'» '+(p.phone?'('+p.phone+') ':'')+'из базы?'+(p.u?'\nАккаунт обучения у него останется, удалится только запись кандидата.':'')+'\nДействие необратимо.')) return;
+      try{ await myFetch('/api/pipeline',{action:'delete',password:BOSS_PW,id:p.c.id}); const i=CANDIDATES.findIndex(x=>x.id===p.c.id); if(i>=0) CANDIDATES.splice(i,1); renderBoss(LAST_BOSS_USERS,true); myRender(true); }
+      catch(e){ alert(e.message); }
+    };
     const tk=tr.querySelector('.myTake'); if(tk) tk.onclick=async()=>{ const by=myBy(); if(!by) return; try{ await myCall(p,{action:'assign',owner:by}); }catch(e){ alert(e.message); } };
   });
 }
