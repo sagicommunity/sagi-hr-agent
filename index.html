@@ -617,6 +617,10 @@
             <button class="rfBtn ropP" data-p="yesterday">Вчера</button>
             <button class="rfBtn ropP" data-p="week">Неделя</button>
             <input type="date" id="ropDate" title="Выбрать дату" style="background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 10px" />
+            <span class="sub" style="margin:0 0 0 6px">или период:</span>
+            <input type="datetime-local" id="ropFrom" title="С даты и времени" style="background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 10px" />
+            <input type="datetime-local" id="ropTo" title="По дату и время" style="background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 10px" />
+            <button class="rfBtn" id="ropApply">Показать</button>
             <span class="sub" id="ropRange" style="margin:0"></span>
           </div>
           <div id="ropTable" style="overflow:auto"></div>
@@ -2429,7 +2433,7 @@ function myRender(force){
       '<td class="cNowrap" style="color:var(--muted)">'+(when?fmtDM(when):'—')+'</td>'+
       '<td><select class="myS" style="width:auto;min-width:150px"><option value="">— статус —</option>'+MY_ST.map(s=>'<option'+(s===rs?' selected':'')+'>'+esc(s)+'</option>').join('')+'</select>'+(reason?'<div class="eduSub">'+esc(reason)+'</div>':'')+'</td>'+
       '<td>'+(p.c?learnCell(p.c):'<span style="color:var(--muted)">—</span>')+'</td>'+
-      '<td style="min-width:240px">'+(last?'<div class="comPrev" title="'+esc(last.text)+'">'+esc(last.text)+'</div><div class="eduSub">'+esc(last.by||'')+' · '+esc(fmtDMT(last.at))+(cm.length>1?' · всего '+cm.length:'')+'</div>':'<span style="color:var(--muted)">нет комментариев</span>')+
+      '<td style="min-width:240px">'+(last?'<div class="comPrev" title="'+esc(last.text)+'">'+esc(last.text)+'</div><div class="eduSub">'+esc(last.by||'')+' · '+esc(fmtFull(last.at))+(cm.length>1?' · всего '+cm.length:'')+'</div>'+(cm.length>1?'<details style="margin-top:4px"><summary class="eduSub" style="cursor:pointer">вся история ('+cm.length+')</summary>'+cm.slice().reverse().map(m=>'<div style="border-top:1px solid var(--line);padding:4px 0;font-size:13px"><div style="white-space:pre-wrap">'+esc(m.text)+'</div><div class="eduSub">'+esc(m.by||'')+' · '+esc(fmtFull(m.at))+'</div></div>').join('')+'</details>':''):'<span style="color:var(--muted)">нет комментариев</span>')+
         '<div style="display:flex;gap:6px;margin-top:6px"><input class="myC" placeholder="Новый комментарий…" maxlength="1000" /><button class="btn sec small myCB" style="width:auto">＋</button></div></td>'+
       '<td>'+taskTagHtml(o)+'</td>'+
       '<td>'+(none?'<button class="btn small myTake" style="width:auto">Взять себе</button> ':'')+'<button class="btn sec small myOpen" style="width:auto" title="Карточка: задачи, РОП, детали">📋</button></td></tr>';
@@ -2496,7 +2500,7 @@ function ropExtraRender(){
 /* ---- Контроль РОПов (2026-11-18): воронка по каждому РОПу за выбранный день/неделю, всё считается из данных сайта ---- */
 var ROP_COLS=[['damira','Дамира'],['aydana','Айдана'],['yana','Яна'],['other','Без РОПа']];
 var ROP_AL=5*3600000; // Алматы = UTC+5
-var ropPeriod='today', ropPickDate='';
+var ropPeriod='today', ropPickDate='', ropFrom='', ropTo='';
 var ROP_REPL=['Ответил','Приглашён','Обучение','Стажировка','Трудоустроен','Ушёл','Интервью','Оффер','Квалификация','На связи'];
 var ROP_METRICS=[
   ['resp','Откликов'],['wrote','Написали'],['replied','Ответили'],['link','Ссылка на анкету'],
@@ -2509,6 +2513,10 @@ function ropRange(){
   const now=Date.now(), t0=alDayStart(now), D=86400000;
   if(ropPeriod==='yesterday') return [t0-D,t0];
   if(ropPeriod==='week'){ const dow=new Date(t0+ROP_AL).getUTCDay(); return [t0-((dow+6)%7)*D, t0+D]; }
+  if(ropPeriod==='custom' && ropFrom){
+    const pt=v=>{ const m=String(v).match(/(\d+)-(\d+)-(\d+)T(\d+):(\d+)/); return m?Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5])-ROP_AL:null; };
+    const a=pt(ropFrom), b=ropTo?pt(ropTo):null; if(a!=null) return [a,(b!=null&&b>a)?b:a+D];
+  }
   if(ropPeriod==='date' && ropPickDate){ const p=ropPickDate.split('-').map(Number); const s=Date.UTC(p[0],p[1]-1,p[2])-ROP_AL; return [s,s+D]; }
   return [t0,t0+D];
 }
@@ -2551,7 +2559,7 @@ function ropCnt(list,m){ if(m==='comm'||m==='task') return list.length; const s=
 function ropRender(){
   const wrap=$('#ropTable'); if(!wrap) return;
   const r=ropRange(), ev=ropEvents();
-  $('#ropRange').textContent=fmtDM(r[0])+(r[1]-r[0]>86400000?' — '+fmtDM(r[1]-1):'');
+  $('#ropRange').textContent=ropPeriod==='custom'?(fmtFull(r[0])+' — '+fmtFull(r[1])):(fmtDM(r[0])+(r[1]-r[0]>86400000?' — '+fmtDM(r[1]-1):''));
   let since=null; (CANDIDATES||[]).forEach(c=>(c.stageLog||[]).forEach(e=>{ if(!e.init && (since===null||e.at<since)) since=e.at; }));
   $('#ropSince').textContent='Отклики, анкеты, стажировка и выход считаются за всё время. «Написали», «Ответили», «Ссылка на анкету» и «Обучение» — по журналу стадий, который ведётся с '+(since?fmtDM(since)+'.'+new Date(since+ROP_AL).getUTCFullYear():'момента запуска (пока записей нет)')+' (раньше времени смены стадии не сохранялось).';
   const prev={}; let h='<table><thead><tr><th>Показатель</th>'+ROP_COLS.map(c=>'<th>'+c[1]+'</th>').join('')+'<th>Итого</th></tr></thead><tbody>';
@@ -2637,12 +2645,14 @@ function ropDrillSnap(stage,rk){
   $('#ropModalBody').querySelectorAll('.ropRow').forEach(el=>el.onclick=()=>{ const p=list[Number(el.dataset.i)]; if(p.c) openCandModal(p.c.id); else openUserCrm(p.u.login); });
   $('#ropModal').style.display='flex';
 }
-document.querySelectorAll('.ropP').forEach(b=>b.onclick=()=>{ ropPeriod=b.dataset.p; document.querySelectorAll('.ropP').forEach(x=>x.classList.toggle('active',x===b)); $('#ropDate').value=''; ropRender(); });
+document.querySelectorAll('.ropP').forEach(b=>b.onclick=()=>{ ropPeriod=b.dataset.p; document.querySelectorAll('.ropP').forEach(x=>x.classList.toggle('active',x===b)); $('#ropDate').value=''; if($('#ropFrom')){ $('#ropFrom').value=''; $('#ropTo').value=''; } ropRender(); });
+if($('#ropApply')) $('#ropApply').onclick=function(){ const a=$('#ropFrom').value; if(!a){ alert('Укажите начало периода: дату и время'); return; } ropPeriod='custom'; ropFrom=a; ropTo=$('#ropTo').value; $('#ropDate').value=''; document.querySelectorAll('.ropP').forEach(x=>x.classList.remove('active')); ropRender(); };
 if($('#ropDate')) $('#ropDate').onchange=function(){ if(!this.value) return; ropPeriod='date'; ropPickDate=this.value; document.querySelectorAll('.ropP').forEach(x=>x.classList.remove('active')); ropRender(); };
 if($('#ropModalX')) $('#ropModalX').onclick=()=>{ $('#ropModal').style.display='none'; };
 if($('#ropModal')) $('#ropModal').addEventListener('click',e=>{ if(e.target.id==='ropModal') $('#ropModal').style.display='none'; });
 /* 2026-11-17: даты в колонке «Активность» — по Алматы; последнее изменение = комментарий / задача / стадия / РОП / статус */
 function fmtDM(ts){ return new Date(ts).toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit',timeZone:'Asia/Almaty'}); }
+function fmtFull(ts){ return new Date(ts).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}); }
 function fmtDMT(ts){ return new Date(ts).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Almaty'}); }
 
 // 2026-12-07: статус нового короткого обучения (learn.html) из карточки кандидата: c.learn {step,lastAt,doneAt}, c.learnUrl.
