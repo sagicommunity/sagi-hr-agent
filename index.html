@@ -1178,7 +1178,7 @@ async function loadContractStatus(u){
         actions.innerHTML='';
       }else{
         status.textContent='Договор выдан. Изучите и подпишите его, после этого будет доступен вход в CRM.'; status.style.color='var(--muted)';
-        actions.innerHTML='<a class="btn small" href="'+link+'" target="_blank" rel="noopener" style="text-decoration:none">Изучить и подписать →</a>';
+        actions.innerHTML='<a class="btn small" href="'+link+'" target="_blank" rel="noopener" style="text-decoration:none">Изучить →</a>';
       }
     }
   }catch(e){ status.textContent='Не удалось загрузить статус договора. Вопросы — в WhatsApp +7 707 700 0087'; status.style.color='var(--warn)'; }

@@ -211,7 +211,7 @@ const $=s=>document.querySelector(s);
 // ТЕ ЖЕ формулировки и состав, что в api/onboarding.js — держать в синхроне.
 const ITEMS = {
   common: [
-    ['common6','Договор оказания услуг — конфиденциальность, оплата, KPI (изучить и подписать)'],
+    ['common6','Договор оказания услуг — конфиденциальность, оплата, KPI (изучить)'],
   ],
   sales: [
     ['sales1','Доступ к тестовому аккаунту Sagi'],
@@ -541,7 +541,7 @@ function renderGroups(){
         // аккаунтов, которые руководитель создал вручную. Подписание отдельно от процента
         // обучения, а после подписи появляется единый вход в CRM.
         const lockHint = '';
-        const signBtn = '<a class="btn" style="padding:9px 16px;font-size:13.5px;white-space:nowrap;text-decoration:none" href="'+link+'" target="_blank" rel="noopener">'+(checked?'Открыть':'Изучить и подписать')+' →</a>';
+        const signBtn = '<a class="btn" style="padding:9px 16px;font-size:13.5px;white-space:nowrap;text-decoration:none" href="'+link+'" target="_blank" rel="noopener">'+(checked?'Открыть':'Изучить')+' →</a>';
         row.innerHTML = '<div class="itemBody" style="width:100%">'+
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">'+
           '<div><label style="font-weight:'+(checked?'400':'600')+'">'+esc(text)+'</label>'+
