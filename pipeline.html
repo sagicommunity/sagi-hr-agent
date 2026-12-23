@@ -656,6 +656,14 @@ function applyViewportSlice(){
   });
   document.documentElement.style.setProperty('--sheetH',Math.max(320,VP_SLICE.height-48)+'px');
 }
+let LAST_OPEN_TOKEN=null;
+window.addEventListener('message', e=>{
+  const d=e.data;
+  if(d && d.type==='sagiOpenCand' && d.id && d.token!==LAST_OPEN_TOKEN){
+    if(Array.isArray(DATA) && DATA.some(x=>String(x.id)===String(d.id))){ LAST_OPEN_TOKEN=d.token; $('#fSearch').value=''; openCand(DATA.find(x=>String(x.id)===String(d.id)).id); }
+    return;
+  }
+});
 window.addEventListener('message', e=>{
   const d=e.data;
   if(!d || d.type!=='sagiViewportSlice' || d.id!=='pipeline') return;

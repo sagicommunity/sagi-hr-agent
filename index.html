@@ -2290,7 +2290,15 @@ function closeCandModal(){ $('#candModal').classList.remove('open'); CM_ID=null;
 $('#cmClose').onclick=closeCandModal;
 $('#candModal').addEventListener('click',e=>{ if(e.target.id==='candModal') closeCandModal(); });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeCandModal(); });
-$('#cmGoto').onclick=()=>{ closeCandModal(); selectBossTab('pipeline'); };
+$('#cmGoto').onclick=()=>{ const id=CM_ID; closeCandModal(); selectBossTab('pipeline'); openCandInPipeline(id); };
+// 2026-12-23: из «Мои кандидаты» кнопка ведёт сразу в анкету кандидата в пайплайне (а не просто на вкладку).
+// Фрейм может ещё грузиться, поэтому шлём сообщение несколько раз, пока пайплайн не откроет карточку.
+function openCandInPipeline(id){
+  if(!id) return; const token=Date.now(); let n=0;
+  const t=setInterval(()=>{ const f=$('#frame-pipeline'); n++;
+    try{ if(f&&f.contentWindow) f.contentWindow.postMessage({type:'sagiOpenCand',id:String(id),token:token},'*'); }catch(e){}
+    if(n>=25) clearInterval(t); },400);
+}
 $('#cmSave').onclick=async()=>{
   if(CM_ID==null) return;
   const stage=$('#cmStage').value; const btn=$('#cmSave');
