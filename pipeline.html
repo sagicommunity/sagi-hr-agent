@@ -307,10 +307,24 @@ function candWaText(name, stage){
   return 'Здравствуйте'+(f?', '+f:'')+'! Спасибо, вашу анкету получили и посмотрели. Приглашаем вас пройти обучение. Зарегистрируйтесь по ссылке hr.sagibonus.com/?start=1 и проходите базовую программу, обычно это занимает около часа. Наставника и стажировку подключим после неё. Если появятся вопросы, просто напишите мне здесь.';
 }
 
+// Поиск по телефону в любом написании: +7 (777) 426-09-44, 8 777 426 09 44, 7777..., 777-426-0944 и т.д.
+function candDigits(v){ return String(v==null?'':v).replace(/\D/g,''); }
+function candMatch(c,q){
+  const hay=(c.name+' '+c.contact+' '+c.phone).toLowerCase();
+  if(hay.includes(q)) return true;
+  const qd=candDigits(q);
+  if(qd.length<3) return false;
+  // если в запросе почти нет букв, считаем это номером
+  if(q.replace(/[\d\s+\-().]/g,'').length>1) return false;
+  const norm=d=>d.length>=11&&(d[0]==='8'||d[0]==='7')?d.slice(1):d; // 8777… и 7777… -> 777…
+  const qn=norm(qd);
+  return [c.phone,c.contact].some(v=>{ const d=candDigits(v); return d && (d.includes(qd)||norm(d).includes(qn)); });
+}
+
 function render(){
   const grid=$('#grid'); grid.innerHTML='';
   const fs=$('#fStage').value, fv=$('#fVacancy').value, q=$('#fSearch').value.toLowerCase().trim(), sort=$('#fSort').value, fa=$('#fAge').value, fr=$('#fRef').value;
-  let items=DATA.filter(c=>(fs?c.stage===fs:c.stage!=='Дубль')&&(!fv||c.vacancy===fv)&&(!q||(c.name+' '+c.contact+' '+c.phone).toLowerCase().includes(q))&&(!fa||(c.age!=null&&c.age!==''&&(c.age<20||c.age>35)))&&(!fr||(fr==='ref'?!!c.referrerPhone:c.referralBonusStatus==='к выплате')));
+  let items=DATA.filter(c=>(fs?c.stage===fs:c.stage!=='Дубль')&&(!fv||c.vacancy===fv)&&(!q||candMatch(c,q))&&(!fa||(c.age!=null&&c.age!==''&&(c.age<20||c.age>35)))&&(!fr||(fr==='ref'?!!c.referrerPhone:c.referralBonusStatus==='к выплате')));
   items.sort((a,b)=>{
     if(sort==='ts') return b.ts-a.ts;
     if(sort==='vacancy'){ const v=(a.vacancy||'').localeCompare(b.vacancy||''); return v!==0 ? v : ((b.score??-1)-(a.score??-1)); }
