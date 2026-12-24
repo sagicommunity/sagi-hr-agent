@@ -105,7 +105,7 @@ const CONTRACT_VERSION = '2026-12-09';
 // Явно НЕ принимаем никаких банковских полей, даже если клиент их пришлёт.
 // startdate — первый рабочий день, который стажёр выбирает САМ календарём при подписании
 // (Sagi, 2026-09-05): «есть сотрудники, которые говорят — начну в пятницу / в понедельник».
-const CONTRACT_ALLOWED_FIELDS = ['fio', 'dob', 'iin', 'addr', 'docnum', 'docdate', 'docauth', 'phone', 'email', 'startdate', 'status', 'ipname', 'ipdoc', 'bank', 'iik', 'bik'];
+const CONTRACT_ALLOWED_FIELDS = ['fio', 'dob', 'iin', 'addr', 'docnum', 'docdate', 'docauth', 'phone', 'email', 'startdate', 'status', 'ipname', 'ipdoc', 'country', 'bank', 'iik', 'bik'];
 async function isContractSigned(id) {
   const raw = await redis(['HGET', CONTRACT_HKEY, id]);
   return !!raw;
@@ -414,9 +414,10 @@ export default async function handler(req, res) {
       if (fields.status === 'ip' && (!fields.ipname || !fields.ipdoc)) {
         res.status(400).json({ error: 'Для ИП укажите наименование и данные свидетельства' }); return;
       }
-      fields.iik = (fields.iik || '').toUpperCase().replace(/\s+/g, '');
-      if (!fields.bank || !/^KZ[0-9A-Z]{18}$/.test(fields.iik)) {
-        res.status(400).json({ error: 'Укажите банк и ИИК (KZ и 18 символов)' }); return;
+      // 2026-12-25: исполнители из разных стран — счёт (IBAN/ИИК) или номер карты в свободной форме.
+      fields.iik = String(fields.iik || '').trim();
+      if (!fields.country || !fields.bank || fields.iik.replace(/[\s-]/g, '').length < 8) {
+        res.status(400).json({ error: 'Укажите страну, банк и реквизиты для выплаты (счёт или номер карты)' }); return;
       }
 
       // Доказательства акцепта (Sagi, 2026-09-05): логин/пароль создаёт компания, поэтому

@@ -216,11 +216,10 @@
       <div class="field"><label>Телефон</label><input type="tel" id="f_phone" placeholder="+7 7__ ___ __ __" /></div>
       <div class="field"><label>Email</label><input type="email" id="f_email" placeholder="you@example.com" /></div>
     </div>
-    <div class="field"><label>Банк, на счёт которого перечислять вознаграждение</label><input type="text" id="f_bank" placeholder="Например: Kaspi Bank" /></div>
-    <div class="grid2">
-      <div class="field"><label>ИИК (счёт, KZ…)</label><input type="text" id="f_iik" placeholder="KZ + 18 символов" maxlength="20" /></div>
-      <div class="field"><label>БИК банка (если знаете)</label><input type="text" id="f_bik" placeholder="CASPKZKA" maxlength="8" /></div>
-    </div>
+    <div class="field"><label>Страна, в которой вы находитесь / где открыт счёт</label><input type="text" id="f_country" list="f_country_list" placeholder="Например: Казахстан" autocomplete="off" /><datalist id="f_country_list"><option value="Казахстан"><option value="Россия"><option value="Узбекистан"><option value="Кыргызстан"><option value="Беларусь"><option value="Армения"><option value="Азербайджан"><option value="Грузия"><option value="Таджикистан"><option value="Украина"><option value="Турция"><option value="ОАЭ"></datalist></div>
+    <div class="field"><label>Банк, на счёт которого перечислять вознаграждение</label><input type="text" id="f_bank" placeholder="Например: Kaspi Bank, Т-Банк, Сбербанк" /></div>
+    <div class="field"><label>Реквизиты для выплаты: номер счёта (IBAN / ИИК) или номер карты</label><input type="text" id="f_iik" placeholder="Как вам удобно: счёт KZ…, номер карты или другие реквизиты" maxlength="60" /><div class="faint" style="margin-top:4px">Пишите в том формате, который принят в вашей стране и банке.</div></div>
+    <div class="field"><label>БИК / SWIFT банка (если знаете)</label><input type="text" id="f_bik" placeholder="Например: CASPKZKA" maxlength="20" /></div>
     <div class="field" style="margin-top:6px">
       <label>С какого дня начинаете оказывать услуги?</label>
       <input type="date" id="f_startdate" />
@@ -273,7 +272,7 @@ function showSigned(item){
     ['Роль', ROLE_LABEL[item.role]||item.role], ['Дата рождения', f.dob],
     ['ИИН', f.iin], ['Адрес', f.addr], ['Документ №', f.docnum], ['Дата выдачи', f.docdate],
     ['Кем выдан', f.docauth], ['Телефон', f.phone], ['Email', f.email],
-    ['Банк', f.bank], ['ИИК', f.iik], ['БИК', f.bik],
+    ['Страна', f.country], ['Банк', f.bank], ['Счёт / карта', f.iik], ['БИК / SWIFT', f.bik],
     ['Начало оказания услуг', f.startdate ? new Date(f.startdate+'T00:00:00').toLocaleDateString('ru-RU') : ''],
     ['Дата и время акцепта', when || (acc.at ? new Date(acc.at).toLocaleString('ru-RU') : '')],
     ['IP при акцепте', acc.ip], ['Устройство/браузер', acc.ua],
@@ -344,8 +343,9 @@ $('#signBtn').addEventListener('click', async ()=>{
     docauth: $('#f_docauth').value.trim(),
     phone: $('#f_phone').value.trim(),
     email: $('#f_email').value.trim(),
+    country: $('#f_country').value.trim(),
     bank: $('#f_bank').value.trim(),
-    iik: $('#f_iik').value.trim().toUpperCase().replace(/\s+/g,''),
+    iik: $('#f_iik').value.trim(),
     bik: $('#f_bik').value.trim().toUpperCase(),
     startdate: $('#f_startdate').value,
   };
@@ -355,7 +355,8 @@ $('#signBtn').addEventListener('click', async ()=>{
   if(fields.status === 'ip' && (!fields.ipname || !fields.ipdoc)) return bad('Для ИП укажите наименование и данные свидетельства/уведомления.');
   if(!/^\d{12}$/.test(fields.iin)) return bad('ИИН должен состоять из 12 цифр.');
   if(!fields.email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(fields.email)) return bad('Укажите ваш email.');
-  if(!fields.bank || !/^KZ[0-9A-Z]{18}$/.test(fields.iik)) return bad('Укажите банк и ИИК: KZ и ещё 18 символов, всего 20.');
+  if(!fields.country) return bad('Укажите страну.');
+  if(!fields.bank || fields.iik.replace(/[\s-]/g,'').length < 8) return bad('Укажите банк и реквизиты для выплаты (номер счёта или карты).');
   if(!fields.startdate) return bad('Укажите дату начала оказания услуг.');
   if(!$('#f_agree').checked) return bad('Нужно подтвердить согласие с условиями договора.');
   $('#signBtn').disabled=true;
