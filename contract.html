@@ -216,10 +216,20 @@
       <div class="field"><label>Телефон</label><input type="tel" id="f_phone" placeholder="+7 7__ ___ __ __" /></div>
       <div class="field"><label>Email</label><input type="email" id="f_email" placeholder="you@example.com" /></div>
     </div>
+    <div class="field" style="margin:14px 0 4px"><b>Реквизиты для перечисления вознаграждения</b><div class="faint" style="margin-top:4px">Заполните в том формате, который принят в вашей стране и банке. Ненужные поля можно оставить пустыми, ограничений по длине нет.</div></div>
     <div class="field"><label>Страна, в которой вы находитесь / где открыт счёт</label><input type="text" id="f_country" list="f_country_list" placeholder="Например: Казахстан" autocomplete="off" /><datalist id="f_country_list"><option value="Казахстан"><option value="Россия"><option value="Узбекистан"><option value="Кыргызстан"><option value="Беларусь"><option value="Армения"><option value="Азербайджан"><option value="Грузия"><option value="Таджикистан"><option value="Украина"><option value="Турция"><option value="ОАЭ"></datalist></div>
-    <div class="field"><label>Банк, на счёт которого перечислять вознаграждение</label><input type="text" id="f_bank" placeholder="Например: Kaspi Bank, Т-Банк, Сбербанк" /></div>
-    <div class="field"><label>Реквизиты для выплаты: номер счёта (IBAN / ИИК) или номер карты</label><input type="text" id="f_iik" placeholder="Как вам удобно: счёт KZ…, номер карты или другие реквизиты" maxlength="60" /><div class="faint" style="margin-top:4px">Пишите в том формате, который принят в вашей стране и банке.</div></div>
-    <div class="field"><label>БИК / SWIFT банка (если знаете)</label><input type="text" id="f_bik" placeholder="Например: CASPKZKA" maxlength="20" /></div>
+    <div class="field"><label>Получатель</label><input type="text" id="f_recipient" placeholder="ФИО или наименование ИП" /></div>
+    <div class="field"><label>Номер счёта (IBAN / ИИК) или номер карты</label><input type="text" id="f_iik" placeholder="Как вам удобно" /></div>
+    <div class="field"><label>Банк-получатель</label><input type="text" id="f_bank" placeholder="Например: Kaspi Bank, Т-Банк, Сбербанк" /></div>
+    <div class="grid2">
+      <div class="field"><label>БИК</label><input type="text" id="f_bik" placeholder="" /></div>
+      <div class="field"><label>SWIFT</label><input type="text" id="f_swift" placeholder="" /></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label>Корр. счёт</label><input type="text" id="f_corr" placeholder="" /></div>
+      <div class="field"><label>ИНН</label><input type="text" id="f_inn" placeholder="" /></div>
+    </div>
+    <div class="field"><label>КПП</label><input type="text" id="f_kpp" placeholder="" /></div>
     <div class="field" style="margin-top:6px">
       <label>С какого дня начинаете оказывать услуги?</label>
       <input type="date" id="f_startdate" />
@@ -272,7 +282,7 @@ function showSigned(item){
     ['Роль', ROLE_LABEL[item.role]||item.role], ['Дата рождения', f.dob],
     ['ИИН', f.iin], ['Адрес', f.addr], ['Документ №', f.docnum], ['Дата выдачи', f.docdate],
     ['Кем выдан', f.docauth], ['Телефон', f.phone], ['Email', f.email],
-    ['Страна', f.country], ['Банк', f.bank], ['Счёт / карта', f.iik], ['БИК / SWIFT', f.bik],
+    ['Страна', f.country], ['Получатель', f.recipient], ['Номер счёта / карты', f.iik], ['Банк-получатель', f.bank], ['БИК', f.bik], ['SWIFT', f.swift], ['Корр. счёт', f.corr], ['ИНН', f.inn], ['КПП', f.kpp],
     ['Начало оказания услуг', f.startdate ? new Date(f.startdate+'T00:00:00').toLocaleDateString('ru-RU') : ''],
     ['Дата и время акцепта', when || (acc.at ? new Date(acc.at).toLocaleString('ru-RU') : '')],
     ['IP при акцепте', acc.ip], ['Устройство/браузер', acc.ua],
@@ -346,7 +356,12 @@ $('#signBtn').addEventListener('click', async ()=>{
     country: $('#f_country').value.trim(),
     bank: $('#f_bank').value.trim(),
     iik: $('#f_iik').value.trim(),
-    bik: $('#f_bik').value.trim().toUpperCase(),
+    bik: $('#f_bik').value.trim(),
+    swift: $('#f_swift').value.trim(),
+    recipient: $('#f_recipient').value.trim(),
+    corr: $('#f_corr').value.trim(),
+    inn: $('#f_inn').value.trim(),
+    kpp: $('#f_kpp').value.trim(),
     startdate: $('#f_startdate').value,
   };
   const bad = m => { err.textContent=m; err.style.display='block'; };

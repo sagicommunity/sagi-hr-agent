@@ -105,7 +105,7 @@ const CONTRACT_VERSION = '2026-12-09';
 // Явно НЕ принимаем никаких банковских полей, даже если клиент их пришлёт.
 // startdate — первый рабочий день, который стажёр выбирает САМ календарём при подписании
 // (Sagi, 2026-09-05): «есть сотрудники, которые говорят — начну в пятницу / в понедельник».
-const CONTRACT_ALLOWED_FIELDS = ['fio', 'dob', 'iin', 'addr', 'docnum', 'docdate', 'docauth', 'phone', 'email', 'startdate', 'status', 'ipname', 'ipdoc', 'country', 'bank', 'iik', 'bik'];
+const CONTRACT_ALLOWED_FIELDS = ['fio', 'dob', 'iin', 'addr', 'docnum', 'docdate', 'docauth', 'phone', 'email', 'startdate', 'status', 'ipname', 'ipdoc', 'country', 'bank', 'iik', 'bik', 'swift', 'recipient', 'corr', 'inn', 'kpp'];
 async function isContractSigned(id) {
   const raw = await redis(['HGET', CONTRACT_HKEY, id]);
   return !!raw;
@@ -393,7 +393,7 @@ export default async function handler(req, res) {
       const fieldsIn = (body?.fields && typeof body.fields === 'object') ? body.fields : {};
       const fields = {};
       for (const k of CONTRACT_ALLOWED_FIELDS) {
-        const v = (fieldsIn[k] || '').toString().slice(0, 300).trim();
+        const v = (fieldsIn[k] || '').toString().slice(0, 2000).trim();
         if (v) fields[k] = v;
       }
       if (!fields.fio || !fields.iin || !fields.addr || !fields.phone) {
