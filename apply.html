@@ -249,13 +249,14 @@
           <label style="margin-bottom:4px">Вас порекомендовал сотрудник или стажёр Sagi? <span class="opt">(необязательно)</span></label>
           <div class="hint" style="margin:0 0 12px">Если вас кто-то посоветовал к нам — укажите его имя и телефон, мы поблагодарим его бонусом.</div>
           <div class="row2">
-            <input id="referrerName" maxlength="80" placeholder="Имя того, кто порекомендовал" />
-            <input id="referrerPhone" maxlength="60" placeholder="Его телефон" />
+            <input id="referrerName" maxlength="80" autocomplete="off" placeholder="Имя того, кто порекомендовал" />
+            <input id="referrerPhone" maxlength="60" autocomplete="off" type="tel" placeholder="Его телефон" />
           </div>
         </div>
 
-        <button class="submit" id="submitBtn" type="submit">Откликнуться</button>
-        <div class="foot">Нажимая «Откликнуться», вы соглашаетесь на обработку данных для целей подбора персонала Sagi.</div>
+        <div class="err" id="errB"></div>
+        <button class="submit" id="submitBtn" type="submit">Отправить анкету</button>
+        <div class="foot">Нажимая «Отправить анкету», вы соглашаетесь на обработку данных для целей подбора персонала Sagi.</div>
       </form>
 
       <div class="refAd">
@@ -465,9 +466,16 @@ function chipValue(field) {
 
 applyVac(currentVac);
 
+const errB = document.getElementById('errB');
+// Ошибка показывается и вверху, и прямо над кнопкой, и экран прокручивается к ней (раньше сообщение было скрыто и казалось, что кнопка не нажимается).
+function fail(msg, el){
+  [err, errB].forEach(x=>{ x.textContent = msg; x.style.display = 'block'; });
+  const t = el || errB;
+  try{ t.scrollIntoView({behavior:'smooth', block:'center'}); if(el && el.focus) el.focus({preventScroll:true}); }catch(_){}
+}
 form.addEventListener('submit', async e => {
   e.preventDefault();
-  err.style.display = 'none';
+  err.style.display = 'none'; errB.style.display = 'none';
   const needAiComfort = VAC[currentVac].showAiComfort;
   const needKazakh = VAC[currentVac].showKazakh;
   const needSupportExtra = VAC[currentVac].showSupportExtra;
@@ -497,11 +505,9 @@ form.addEventListener('submit', async e => {
     refId: refId,
     viaPersonalLink: viaPersonalLink,
   };
-  { const d=String(payload.contact||'').replace(/\D/g,''); if(!(d.length>=10&&d.length<=15)){ err.textContent='Укажите номер телефона цифрами, например +7 707 123 45 67'; return; } }
+  { const d=String(payload.contact||'').replace(/\D/g,''); if(!(d.length>=10&&d.length<=15)){ fail('Укажите номер телефона цифрами, например +7 707 123 45 67', $('#contact')); return; } }
   if (!payload.name || !payload.contact || !payload.city || !payload.source || !payload.expSales || !payload.techReady || !payload.noCombine || !payload.startWhen || (needAiComfort && !payload.aiComfort) || (needKazakh && !payload.kazakh) || (needSupportExtra && (!payload.cashIntegration || !payload.bitrix24 || !payload.productManagement || !payload.workSchedule || !payload.literacy))) {
-    err.textContent = 'Заполните, пожалуйста, все обязательные поля (отмечены *).';
-    err.style.display = 'block';
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    fail('Заполните, пожалуйста, все обязательные поля (отмечены *).');
     return;
   }
   btn.disabled = true; btn.textContent = 'Отправляем…';
@@ -517,9 +523,8 @@ form.addEventListener('submit', async e => {
     $('#resultCta').style.display = d.trainingCta ? 'block' : 'none';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch (ex) {
-    err.textContent = '⚠️ ' + (ex.message || 'Не удалось отправить. Попробуйте ещё раз.');
-    err.style.display = 'block';
-    btn.disabled = false; btn.textContent = 'Откликнуться';
+    fail('⚠️ ' + (ex.message || 'Не удалось отправить. Попробуйте ещё раз.'));
+    btn.disabled = false; btn.textContent = 'Отправить анкету';
   }
 });
 </script>
