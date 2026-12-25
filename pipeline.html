@@ -332,6 +332,9 @@ function render(){
   });
   $('#cnt').textContent=DATA.filter(c=>c.stage!=='Дубль').length+' кандидат.';
   $('#empty').style.display=items.length?'none':'block';
+  // 2026-12-25: список грузится один раз при открытии страницы, поэтому только что пришедшую анкету поиск не находил.
+  // Если по запросу пусто — один раз подтягиваем свежие данные и ищем снова (для каждого нового запроса).
+  if(q && !items.length && SEARCH_RELOAD_Q!==q){ SEARCH_RELOAD_Q=q; refreshData(); }
   for(const c of items){
     const card=document.createElement('div'); card.className='card'; card.dataset.id=c.id;
     const wa=c.phone?('https://wa.me/'+c.phone+'?text='+encodeURIComponent(candWaText(c.name,c.stage)||c.waMessage||'')):'';
@@ -503,6 +506,19 @@ $('#mClose').addEventListener('click',closeCand);
 $('#modal').addEventListener('click',e=>{ if(e.target.id==='modal') closeCand(); });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ closeCand(); closeFunnelList(); } });
 
+let SEARCH_RELOAD_Q=null;
+// Обновить список кандидатов, не трогая выбранные фильтры (в отличие от load(), который пересобирает селекты).
+async function refreshData(){
+  try{ const d=await api({action:'list'}); if(d&&Array.isArray(d.items)){ DATA=d.items; render(); } }catch(e){}
+}
+// Автообновление раз в 2 минуты, пока вкладка открыта и вы ничего не печатаете (чтобы не сбить заметку/комментарий).
+setInterval(()=>{
+  if(document.hidden || !PASS) return;
+  const ae=document.activeElement;
+  if(ae && ae.id!=='fSearch' && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+  if(document.querySelector('.modal.open, #candModal.open, .overlay.open')) return;
+  refreshData();
+},120000);
 async function load(){
   const d=await api({action:'list'}); DATA=d.items||[]; STAGES=d.stages||[];
   $('#fStage').innerHTML='<option value="">Все стадии</option>'+STAGES.map(s=>'<option>'+s+'</option>').join('');
