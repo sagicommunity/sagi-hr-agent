@@ -1985,6 +1985,7 @@ setInterval(scheduleViewportSlice, 1000);
 // Встроенные страницы сами шлют свою высоту (postMessage), чтобы не было двойного скролла.
 window.addEventListener('message', e=>{
   const d=e.data;
+  if(d && d.type==='sagiGotoCand' && d.id){ selectBossTab('pipeline'); openCandInPipeline(d.id); return; }
   if(!d || d.type!=='sagiFrameHeight' || !d.id) return;
   const frame=$('#frame-'+d.id);
   if(frame && d.height) frame.style.height = Math.max(d.id==='pipeline'?Math.max(900,window.innerHeight):220, d.height+4) + 'px'; // минимум для пайплайна — чтобы страница не прыгала, когда список пустеет

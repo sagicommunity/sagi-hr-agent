@@ -291,7 +291,7 @@ function renderHiringFunnel(el, rows, byStage){
     const start = i===0 ? '100%' : (r.fromStartPct+'% от всех откликов');
     const lost = i>0 ? Math.max(0, steps[i-1].count - r.count) : 0;
     const last = i===steps.length-1;
-    return '<div class="fnRow">'+
+    return '<div class="fnRow" data-i="'+i+'" title="Нажмите, чтобы увидеть список">'+
       '<div class="fnCell"><div class="fnBar" style="width:'+w+'%;background:linear-gradient(180deg,'+colors[i%colors.length]+','+colors[(i+1)%colors.length]+'99);clip-path:polygon(0 0,100% 0,'+(100-inset).toFixed(1)+'% 100%,'+inset.toFixed(1)+'% 100%)">'+
         '<span class="fnName">'+esc(r.key)+'</span><span class="fnNum">'+r.count+'</span></div></div>'+
       '<div class="fnSide"><div class="fnPct">'+esc(prev||'старт воронки')+'</div><div class="fnSub">'+esc(start)+(lost?' · отсеялось '+lost:'')+'</div></div>'+
@@ -304,10 +304,14 @@ function renderHiringFunnel(el, rows, byStage){
     const pct = intern.count ? Math.round(emp.count/intern.count*1000)/10 : 0;
     tail += '<div class="fnTail"><b>Из стажёров вышли на работу:</b> '+emp.count+' из '+intern.count+' ('+pct+'%)<br><span style="opacity:.7">Чтобы отметить, что стажёр вышел на работу, смените ему стадию на «Трудоустроен» в «Пайплайне найма».</span></div>';
   }
+  const branch = rows.find(r=>String(r.key).startsWith('↳'));
   const out = (byStage||[]).filter(x=>['Отказ','Не подходит','Ушёл','Дубль'].includes(x.key) && x.count);
-  if(out.length) tail += '<div class="fnTail" style="margin-top:8px"><b>Выбыли из воронки:</b> '+out.map(x=>esc(x.key)+' — '+x.count).join(' · ')+'</div>';
+  if(out.length) tail += '<div class="fnTail" style="margin-top:8px"><b>Выбыли из воронки:</b> '+out.map(x=>esc(x.key)+' — '+x.count).join(' · ')+(branch&&branch.members&&branch.members.length?' · <a href="#" class="fnBranch">показать список</a>':'')+'</div>';
   el.innerHTML = '<style>'+
     '.fnRow{display:grid;grid-template-columns:1fr 210px;gap:12px;align-items:center;margin:3px 0}'+
+    '.fnRow{cursor:pointer;border-radius:10px}.fnRow:hover .fnBar{filter:brightness(1.08)}.fnRow.sel{background:rgba(25,227,154,.08)}'+
+    '.fnList{margin:6px 0 12px;border:1px solid var(--line-2,#33415c);border-radius:12px;padding:10px 12px;background:var(--panel-2,rgba(255,255,255,.03))}'+
+    '.fnList table{width:100%}.fnList .scroll{max-height:340px;overflow:auto}.fnPerson{color:var(--brand,#19e39a);cursor:pointer;font-weight:600;text-decoration:none}'+
     '.fnCell{display:flex;justify-content:center}'+
     '.fnBar{height:58px;display:flex;align-items:center;justify-content:center;gap:10px;color:#04131a;font-weight:700;padding:0 10px;min-width:0;transition:width .4s}'+
     '.fnName{font-size:13px;line-height:1.15;text-align:center;overflow:hidden}'+
@@ -315,7 +319,25 @@ function renderHiringFunnel(el, rows, byStage){
     '.fnPct{font-weight:700;font-size:13px}.fnSub{font-size:12px;color:var(--muted,#8b97a7)}'+
     '.fnTail{margin-top:14px;padding:10px 12px;border:1px dashed var(--line-2,#33415c);border-radius:10px;font-size:13px}'+
     '@media(max-width:640px){.fnRow{grid-template-columns:1fr}.fnSide{text-align:center;margin-bottom:6px}.fnName{font-size:11px}.fnNum{font-size:16px}}'+
-    '</style>'+rowsHtml+tail;
+    '</style>'+rowsHtml.replace(/(<div class="fnRow"[^>]*>[\s\S]*?<\/div><\/div><\/div>)/g,'$1<div class="fnList" hidden></div>')+tail;
+  const rowEls = el.querySelectorAll('.fnRow');
+  function showList(box, title, list){
+    if(!list || !list.length){ box.innerHTML='<div class="empty">Список пуст.</div>'; return; }
+    box.innerHTML = '<div style="font-weight:700;margin-bottom:6px">'+esc(title)+' — '+list.length+' чел.</div><div class="scroll"><table><thead><tr><th>Имя</th><th>Телефон</th><th>Стадия</th></tr></thead><tbody>'+
+      list.map(m=>'<tr><td>'+(m.id?'<a class="fnPerson" data-id="'+esc(m.id)+'">'+esc(m.n)+'</a>':esc(m.n))+'</td><td>'+esc(m.p||'—')+'</td><td>'+esc(m.s||'')+'</td></tr>').join('')+
+      '</tbody></table></div><div style="font-size:12px;opacity:.65;margin-top:6px">Нажмите на имя, чтобы открыть анкету в «Пайплайне найма».</div>';
+    box.querySelectorAll('.fnPerson').forEach(a=>a.onclick=ev=>{ ev.preventDefault(); try{ if(window.parent!==window) window.parent.postMessage({type:'sagiGotoCand', id:a.getAttribute('data-id')},'*'); else location.href='/#pipeline'; }catch(_){} });
+  }
+  rowEls.forEach(row=>{
+    row.onclick=()=>{
+      const i=+row.getAttribute('data-i'), box=row.nextElementSibling, open=!box.hidden;
+      el.querySelectorAll('.fnList').forEach(b=>{b.hidden=true}); el.querySelectorAll('.fnRow').forEach(r=>r.classList.remove('sel'));
+      if(open) return;
+      row.classList.add('sel'); box.hidden=false; showList(box, steps[i].key, steps[i].members);
+    };
+  });
+  const bl=el.querySelector('.fnBranch');
+  if(bl) bl.onclick=ev=>{ ev.preventDefault(); let box=el.querySelector('.fnBranchBox'); if(!box){ box=document.createElement('div'); box.className='fnList fnBranchBox'; bl.closest('.fnTail').after(box); } showList(box,'Выбыли из воронки',branch.members); };
 }
 
 function renderDaily(days){

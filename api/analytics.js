@@ -148,13 +148,18 @@ export default async function handler(req, res) {
     const finishedCount = candidates.filter(c => FINISHED_STAGES.includes(c.stage || '')).length;
     const employedCount = candidates.filter(c => (c.stage || '') === 'Трудоустроен').length;
     const declinedCount = candidates.filter(c => ['Отказ', 'Не подходит', 'Ушёл'].includes(c.stage || '')).length;
+    // 2026-12-25 (запрос Sagi): шаги воронки кликабельны — отдаём список людей на каждом шаге.
+    const last10 = v => String(v || '').replace(/\D/g, '').slice(-10);
+    const memOf = c => ({ id: c.id, n: c.name || '—', p: c.phone || c.contact || '', s: c.stage || 'Новый' });
+    const inStages = list => candidates.filter(c => list.includes(c.stage || '')).map(memOf);
+    const mFilled = candidates.filter(c => (Array.isArray(c.answers) && c.answers.length > 0) || POST_FORM_STAGES.includes(c.stage || '')).map(memOf);
     const hiringRaw = [
-      { key: 'Отклики получено', count: candidates.length },
-      { key: 'Заполнили анкету', count: filledAnketa },
-      { key: 'Приглашены на обучение', count: invitedCount },
-      { key: 'Начали обучение', count: startedCount },
-      { key: 'Закончили обучение', count: finishedCount },
-      { key: 'Трудоустроены', count: employedCount },
+      { key: 'Отклики получено', count: candidates.length, members: candidates.map(memOf) },
+      { key: 'Заполнили анкету', count: filledAnketa, members: mFilled },
+      { key: 'Приглашены на обучение', count: invitedCount, members: inStages(INVITED_STAGES) },
+      { key: 'Начали обучение', count: startedCount, members: inStages(STARTED_STAGES) },
+      { key: 'Закончили обучение', count: finishedCount, members: inStages(FINISHED_STAGES) },
+      { key: 'Трудоустроены', count: employedCount, members: inStages(['Трудоустроен']) },
     ];
     // (шаг «Начали стажировку» добавляется ниже, после загрузки аккаунтов — стажировка в системе
     //  это роль 'manager', которая открывается автоматически после 10 базовых модулей)
@@ -253,16 +258,36 @@ export default async function handler(req, res) {
     // Шаг «Начали стажировку» — аккаунты с ролью 'manager'. В системе это и есть старт стажировки:
     // когда закрыты все 10 базовых модулей, роль trainee автоматически меняется на manager
     // (см. api/users.js, u.promotedAt/autoPromotedAt), открываются 10 продвинутых модулей ADV.
-    const internsCount = users.filter(u => u.role === 'manager').length;
-    hiringRaw.splice(5, 0, { key: 'Начали стажировку', count: internsCount });
+    // Шаг «Получили доступ к CRM (звонят)»: статус РОПа «Доступ к CRM» (Мои кандидаты) у кандидатов и у
+    // зарегистрированных сотрудников (хранится в ropStatus). «Вышел» тоже считаем — он прошёл через доступ.
+    const CRM_ST = ['Доступ к CRM', 'Вышел'];
+    const candByPhone = new Map();
+    for (const c of candidates) { const k = last10(c.phone || c.contact); if (k) candByPhone.set(k, c); }
+    const crmMap = new Map(), empMap = new Map();
+    const addMem = (map, key, m) => { if (!map.has(key)) map.set(key, m); };
+    for (const c of candidates) {
+      if (CRM_ST.includes(c.ropStatus)) addMem(crmMap, last10(c.phone || c.contact) || c.id, memOf(c));
+      if (c.stage === 'Трудоустроен' || c.ropStatus === 'Вышел') addMem(empMap, last10(c.phone || c.contact) || c.id, memOf(c));
+    }
+    for (const u of users) {
+      const k = last10(u.login) || u.login;
+      const cc = candByPhone.get(last10(u.login));
+      const m = cc ? memOf(cc) : { id: null, n: u.name || u.login, p: u.login, s: 'Сотрудник' };
+      if (CRM_ST.includes(u.ropStatus)) addMem(crmMap, k, m);
+      if (u.ropStatus === 'Вышел') addMem(empMap, k, m);
+    }
+    const crmMembers = [...crmMap.values()], empMembers = [...empMap.values()];
+    hiringRaw[5] = { key: 'Трудоустроены (вышли на работу)', count: empMembers.length, members: empMembers };
+    hiringRaw.splice(5, 0, { key: 'Получили доступ к CRM (звонят)', count: crmMembers.length, members: crmMembers });
     hiringFunnel = hiringRaw.map((r, i) => ({
       key: r.key,
       count: r.count,
+      members: r.members || [],
       fromPrevPct: i === 0 ? null : (hiringRaw[i - 1].count ? Math.round((r.count / hiringRaw[i - 1].count) * 1000) / 10 : 0),
       fromStartPct: Math.round((r.count / hiringFirst) * 1000) / 10,
     }));
     // Боковая ветка (не следующий шаг воронки — не ломает fromPrevPct) — сколько всего отвалилось.
-    hiringFunnel.push({ key: '↳ Отказ / не подходят / ушли', count: declinedCount, fromPrevPct: null, fromStartPct: Math.round((declinedCount / hiringFirst) * 1000) / 10 });
+    hiringFunnel.push({ key: '↳ Отказ / не подходят / ушли', count: declinedCount, members: inStages(['Отказ', 'Не подходит', 'Ушёл']), fromPrevPct: null, fromStartPct: Math.round((declinedCount / hiringFirst) * 1000) / 10 });
     const trainees = users.filter(u => u.role === 'trainee');
     const traineeByStatus = HIRE_STATUSES.map(s => ({ key: s, count: trainees.filter(t => (t.hireStatus || 'Активен') === s).length })).filter(x => x.count > 0);
     const traineeNotActive = trainees
