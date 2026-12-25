@@ -438,11 +438,23 @@ export default async function handler(req, res) {
     // Если пришли по ссылке из hh.kz/Telegram (refId = hh_<negId> / tg_<chatId>) — обновляем уже
     // существующую запись, созданную при интейке, вместо того чтобы плодить дубликат (см. комментарий
     // у findAndUpdateCandidate выше). Иначе (обычный органический трафик на apply.html) — создаём новую.
-    let saved = null;
-    try {
-      if (refId) saved = await findAndUpdateCandidate(refId, rec);
-      if (!saved) { await redis(['LPUSH', CAND_KEY, JSON.stringify(rec)]); await redis(['LTRIM', CAND_KEY, 0, 999]); saved = rec; }
-    } catch (e) {}
+    // 2026-12-25: раньше любая ошибка записи молча глоталась (catch {}) и кандидат видел «успех», хотя в пайплайне
+    // его не было; к тому же список обрезался до 1000 (другие модули держат 2000). Теперь: резервная копия анкеты
+    // (hr:apply:log) до записи, 3 попытки, обрезка до 1999, а при провале кандидат видит ошибку и может повторить.
+    try { await redis(['LPUSH', 'hr:apply:log', JSON.stringify({ at: Date.now(), rec })]); await redis(['LTRIM', 'hr:apply:log', 0, 499]); } catch (e) {}
+    let saved = null, saveErr = null;
+    for (let attempt = 0; attempt < 3 && !saved; attempt++) {
+      try {
+        if (refId) saved = await findAndUpdateCandidate(refId, rec);
+        if (!saved) { await redis(['LPUSH', CAND_KEY, JSON.stringify(rec)]); saved = rec; }
+      } catch (e) { saveErr = e; await new Promise(r => setTimeout(r, 500)); }
+    }
+    if (saved === rec) { try { await redis(['LTRIM', CAND_KEY, 0, 1999]); } catch (e) {} }
+    if (!saved) {
+      try { notifyTelegram({ ...rec, name: '⚠️ НЕ СОХРАНИЛАСЬ анкета: ' + rec.name }); } catch (e) {}
+      res.status(500).json({ error: 'Не удалось сохранить анкету. Нажмите «Отправить анкету» ещё раз, пожалуйста.' });
+      return;
+    }
     notifyTelegram(saved || rec); // best-effort, не блокируем ответ
 
     // Личная ссылка на обучение (learn.html) — только для приглашённых на ветке продаж.

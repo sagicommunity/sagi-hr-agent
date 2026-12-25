@@ -598,9 +598,15 @@ export default async function handler(req, res) {
 
     if (action === 'delete') {
       const id = (body?.id || '').toString();
-      const items = (await loadAll()).map(normalize).filter(x => x.id !== id);
-      await saveAll(items);
-      res.status(200).json({ ok: true, remaining: items.length });
+      // 2026-12-25: раньше — полная перезапись списка (load → DEL → LPUSH). Если в этот момент приходила новая анкета,
+      // она терялась. Теперь удаляем только записи с этим id (LREM), остальных не трогаем.
+      const rawAll = await redis(['LRANGE', CAND_KEY, 0, -1]);
+      let removed = 0;
+      for (const s of (Array.isArray(rawAll) ? rawAll : [])) {
+        let o = null; try { o = JSON.parse(s); } catch (e) {}
+        if (o && o.id === id) { await redis(['LREM', CAND_KEY, 0, s]); removed++; }
+      }
+      res.status(200).json({ ok: true, removed });
       return;
     }
 
