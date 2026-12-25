@@ -124,7 +124,7 @@ window.addEventListener('storage',function(e){if(e.key==='sagiHR_theme')document
 
   <div class="section">
     <h2>Воронка найма (все каналы)</h2>
-    <p class="note">От отклика до трудоустройства по всем источникам сразу. «От предыдущего шага» — конверсия между соседними шагами, «От всех откликов» — доля от самого начала. Здесь сразу видно, на каком шаге теряем больше всего людей.</p>
+    <p class="note">От отклика до выхода на работу по всем источникам сразу: сверху все отклики, внизу стажёры и те, кто вышел на работу. «От предыдущего шага» — конверсия между соседними шагами, «От всех откликов» — доля от самого начала. Здесь сразу видно, на каком шаге теряем больше всего людей.</p>
     <div id="hiringFunnel"></div>
   </div>
 
@@ -273,20 +273,49 @@ function tile(label, val, sub, cls){
 // Воронка найма по всем каналам (2026-09-10) — данные приходят из api/analytics.js как hiringFunnel:
 // Отклики → Заполнили анкету → Приглашены → Начали обучение → Закончили → Трудоустроены (плюс
 // боковая ветка «отказ/не подходят/ушли»). Показываем и абсолютное число, и обе конверсии.
-function renderHiringFunnel(el, rows){
+function renderHiringFunnel(el, rows, byStage){
   if(!rows || !rows.length){ el.innerHTML='<div class="empty">Данных пока нет.</div>'; return; }
-  const max = Math.max(...rows.map(r=>r.count), 1);
-  el.innerHTML = '<table><thead><tr><th>Шаг</th><th class="num">Человек</th><th class="num">От предыдущего шага</th><th class="num">От всех откликов</th></tr></thead><tbody>'+
-    rows.map(r=>{
-      const w = Math.max(2, Math.round((r.count/max)*100));
-      const branch = String(r.key).startsWith('↳');
-      const prev = (r.fromPrevPct==null)?'—':(r.fromPrevPct+'%');
-      const start = (r.fromStartPct==null)?'—':(r.fromStartPct+'%');
-      return '<tr'+(branch?' style="opacity:.75"':'')+'><td>'+esc(r.key)+
-        '<div style="height:6px;margin-top:6px;background:var(--panel-2);border-radius:4px;overflow:hidden"><div style="height:100%;width:'+w+'%;background:linear-gradient(90deg,var(--brand-2),var(--brand))"></div></div></td>'+
-        '<td class="num">'+r.count+'</td><td class="num">'+prev+'</td><td class="num">'+start+'</td></tr>';
-    }).join('')+
-    '</tbody></table>';
+  // Визуальная воронка (2026-12-25, запрос Sagi): сверху самая широкая часть (все отклики), вниз сужается.
+  // Последние шаги: «Начали стажировку» (кто сейчас стажируется, роль manager) и «Трудоустроены» (вышли на работу —
+  // отмечается вручную стадией «Трудоустроен» в пайплайне), поэтому внизу видно конверсию стажёры → вышли на работу.
+  const steps = rows.filter(r=>!String(r.key).startsWith('↳'));
+  const max = Math.max(...steps.map(r=>r.count), 1);
+  const MIN = 24; // минимальная ширина (%), чтобы подпись помещалась
+  const widths = steps.map(r=> Math.max(MIN, Math.round((r.count/max)*100)));
+  const colors = ['#5eead4','#4ade80','#34d399','#22c55e','#38bdf8','#60a5fa','#a78bfa','#f59e0b'];
+  const rowsHtml = steps.map((r,i)=>{
+    const w = widths[i];
+    const wNext = i<steps.length-1 ? widths[i+1] : Math.max(MIN-6, w*0.8);
+    const inset = Math.max(0, ((w-wNext)/2)/w*100);
+    const prev = (r.fromPrevPct==null)?'':(r.fromPrevPct+'% от пред. шага');
+    const start = i===0 ? '100%' : (r.fromStartPct+'% от всех откликов');
+    const lost = i>0 ? Math.max(0, steps[i-1].count - r.count) : 0;
+    const last = i===steps.length-1;
+    return '<div class="fnRow">'+
+      '<div class="fnCell"><div class="fnBar" style="width:'+w+'%;background:linear-gradient(180deg,'+colors[i%colors.length]+','+colors[(i+1)%colors.length]+'99);clip-path:polygon(0 0,100% 0,'+(100-inset).toFixed(1)+'% 100%,'+inset.toFixed(1)+'% 100%)">'+
+        '<span class="fnName">'+esc(r.key)+'</span><span class="fnNum">'+r.count+'</span></div></div>'+
+      '<div class="fnSide"><div class="fnPct">'+esc(prev||'старт воронки')+'</div><div class="fnSub">'+esc(start)+(lost?' · отсеялось '+lost:'')+'</div></div>'+
+    '</div>';
+  }).join('');
+  // итоговая конверсия «стажируются → вышли на работу»
+  const intern = steps.find(r=>/стажировк/i.test(r.key)), emp = steps.find(r=>/Трудоустро/i.test(r.key));
+  let tail = '';
+  if(intern && emp){
+    const pct = intern.count ? Math.round(emp.count/intern.count*1000)/10 : 0;
+    tail += '<div class="fnTail"><b>Из стажёров вышли на работу:</b> '+emp.count+' из '+intern.count+' ('+pct+'%)<br><span style="opacity:.7">Чтобы отметить, что стажёр вышел на работу, смените ему стадию на «Трудоустроен» в «Пайплайне найма».</span></div>';
+  }
+  const out = (byStage||[]).filter(x=>['Отказ','Не подходит','Ушёл','Дубль'].includes(x.key) && x.count);
+  if(out.length) tail += '<div class="fnTail" style="margin-top:8px"><b>Выбыли из воронки:</b> '+out.map(x=>esc(x.key)+' — '+x.count).join(' · ')+'</div>';
+  el.innerHTML = '<style>'+
+    '.fnRow{display:grid;grid-template-columns:1fr 210px;gap:12px;align-items:center;margin:3px 0}'+
+    '.fnCell{display:flex;justify-content:center}'+
+    '.fnBar{height:58px;display:flex;align-items:center;justify-content:center;gap:10px;color:#04131a;font-weight:700;padding:0 10px;min-width:0;transition:width .4s}'+
+    '.fnName{font-size:13px;line-height:1.15;text-align:center;overflow:hidden}'+
+    '.fnNum{font-size:20px;font-weight:800;white-space:nowrap}'+
+    '.fnPct{font-weight:700;font-size:13px}.fnSub{font-size:12px;color:var(--muted,#8b97a7)}'+
+    '.fnTail{margin-top:14px;padding:10px 12px;border:1px dashed var(--line-2,#33415c);border-radius:10px;font-size:13px}'+
+    '@media(max-width:640px){.fnRow{grid-template-columns:1fr}.fnSide{text-align:center;margin-bottom:6px}.fnName{font-size:11px}.fnNum{font-size:16px}}'+
+    '</style>'+rowsHtml+tail;
 }
 
 function renderDaily(days){
@@ -313,7 +342,7 @@ async function load(){
   ].join('');
 
   renderDaily(c.daily);
-  renderHiringFunnel($('#hiringFunnel'), d.hiringFunnel || []);
+  renderHiringFunnel($('#hiringFunnel'), d.hiringFunnel || [], c.byStage || []);
 
   // hh.kz funnel as bars
   barList($('#hhFunnel'), [
