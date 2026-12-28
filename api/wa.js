@@ -12,6 +12,14 @@ const WA_PHONE_ID = process.env.WHATSAPP_PHONE_ID || '';
 const WA_VERIFY = process.env.WHATSAPP_VERIFY_TOKEN || '';
 const SITE = 'https://hr.sagibonus.com';
 
+
+// 2026-12-28: ИИ не знает сегодняшнюю дату — передаём её в промпт скрининга (Алматы, UTC+5).
+function nowLine() {
+  const d = new Date(Date.now() + 5 * 3600 * 1000);
+  const dd = String(d.getUTCDate()).padStart(2, '0') + '.' + String(d.getUTCMonth() + 1).padStart(2, '0') + '.' + d.getUTCFullYear();
+  return `СЕГОДНЯШНЯЯ ДАТА: ${dd} (сейчас ${d.getUTCFullYear()} год). Все даты в анкете сравнивай именно с ней, а не с датой из своей памяти. Дата готовности приступить в ближайшие недели или пару месяцев это нормально и не опечатка. Подозрительна только дата в прошлом либо дальше чем через год.\n\n`;
+}
+
 async function redis(cmd) {
   if (!R_URL || !R_TOK) return null;
   const r = await fetch(R_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + R_TOK, 'content-type': 'application/json' }, body: JSON.stringify(cmd) });
@@ -77,7 +85,7 @@ async function screen(name, fullText) {
   try {
     const ar = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 600, system: SCREEN_SYS, messages: [{ role: 'user', content: `Кандидат: ${name}\n\nАнкета и ответы:\n${fullText.slice(0, 7000)}` }] }),
+      body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 600, system: nowLine() + SCREEN_SYS, messages: [{ role: 'user', content: `Кандидат: ${name}\n\nАнкета и ответы:\n${fullText.slice(0, 7000)}` }] }),
     });
     const ad = await ar.json();
     if (ar.ok) { const txt = (ad.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n'); const m = txt.match(/\{[\s\S]*\}/); if (m) { const o = JSON.parse(m[0]); out = { score: o.score ?? null, verdict: o.verdict || 'Резерв', summary: o.summary || '' }; } }

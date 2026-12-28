@@ -72,6 +72,14 @@ const REMINDER_TEXT = 'Добрый день! Не потерялись ли в�
 // шаге, чтобы не выглядело как один и тот же спам. Счётчик касаний — 'hh:gate_remind_n:'+negId
 // / 'hh:anketa_remind_n:'+negId, а не boolean-флаг, как было раньше.
 const REMIND_SCHEDULE_MS = [24 * 60 * 60 * 1000, 3 * 24 * 60 * 60 * 1000, 7 * 24 * 60 * 60 * 1000];
+
+// 2026-12-28: ИИ не знает сегодняшнюю дату — передаём её в промпт скрининга (Алматы, UTC+5).
+function nowLine() {
+  const d = new Date(Date.now() + 5 * 3600 * 1000);
+  const dd = String(d.getUTCDate()).padStart(2, '0') + '.' + String(d.getUTCMonth() + 1).padStart(2, '0') + '.' + d.getUTCFullYear();
+  return `СЕГОДНЯШНЯЯ ДАТА: ${dd} (сейчас ${d.getUTCFullYear()} год). Все даты в анкете сравнивай именно с ней, а не с датой из своей памяти. Дата готовности приступить в ближайшие недели или пару месяцев это нормально и не опечатка. Подозрительна только дата в прошлом либо дальше чем через год.\n\n`;
+}
+
 function reminderTextByTouch(touchIndex) {
   if (touchIndex === 0) return REMINDER_TEXT;
   if (touchIndex === 1) return 'Ещё раз на всякий случай: вопросы выше всё ещё актуальны. Если интересно, ответьте, пожалуйста, коротко, и продолжим. Если решили, что вакансия не подходит — тоже дайте знать, буду в курсе и больше не побеспокою.';
@@ -455,7 +463,7 @@ async function evaluateReply(vacKind, name, replyText) {
     const ar = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 600, system: sys, messages: [{ role: 'user', content: `Кандидат: ${name}\n\nОтвет кандидата на hh.kz:\n${replyText.slice(0, 4000)}` }] }),
+      body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 600, system: nowLine() + sys, messages: [{ role: 'user', content: `Кандидат: ${name}\n\nОтвет кандидата на hh.kz:\n${replyText.slice(0, 4000)}` }] }),
     });
     const ad = await ar.json();
     if (ar.ok) {

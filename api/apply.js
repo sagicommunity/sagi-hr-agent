@@ -53,6 +53,15 @@ async function findAndUpdateCandidate(id, patch) {
 // выход на ЛПР, назначение встреч — первые 1-2 недели саму встречу/демо проводит наставник, и только
 // потом стажёр ведёт их сам. Поэтому «Отказ» — только для явных красных флагов из анкеты (см. ниже),
 // а не для отсутствия опыта.
+
+// 2026-12-28: ИИ не знает сегодняшнюю дату и считал 28.12.2026 «через полтора года» (по своей внутренней дате).
+// Передаём текущую дату (Алматы, UTC+5) в каждый промпт скрининга.
+function nowLine() {
+  const d = new Date(Date.now() + 5 * 3600 * 1000);
+  const dd = String(d.getUTCDate()).padStart(2, '0') + '.' + String(d.getUTCMonth() + 1).padStart(2, '0') + '.' + d.getUTCFullYear();
+  return `СЕГОДНЯШНЯЯ ДАТА: ${dd} (сейчас ${d.getUTCFullYear()} год). Все даты в анкете сравнивай именно с ней, а не с датой из своей памяти. Дата готовности приступить в ближайшие недели или пару месяцев это нормально и не опечатка. Подозрительна только дата в прошлом либо дальше чем через год.\n\n`;
+}
+
 function buildScreenPrompt(isRemote) {
   const workLine = isRemote
     ? 'работающего ПОЛНОСТЬЮ УДАЛЁННО: звонки, поиск ЛПР, работа с возражениями, закрытие сделки через ОНЛАЙН-демонстрацию (Zoom/видеозвонок), без офиса и личных встреч'
@@ -367,7 +376,7 @@ export default async function handler(req, res) {
         headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
         body: JSON.stringify({
           model: 'claude-sonnet-4-6', max_tokens: 800,
-          system: isSuccess ? buildSuccessScreenPrompt() : isSupport ? buildSupportScreenPrompt() : buildScreenPrompt(isRemote),
+          system: nowLine() + (isSuccess ? buildSuccessScreenPrompt() : isSupport ? buildSupportScreenPrompt() : buildScreenPrompt(isRemote)),
           messages: [{ role: 'user', content: userContent }],
         }),
       });

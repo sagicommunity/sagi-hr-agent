@@ -29,6 +29,14 @@ async function tgSend(chat, text, extra) {
   } catch (e) {}
 }
 
+
+// 2026-12-28: ИИ не знает сегодняшнюю дату — передаём её в промпт скрининга (Алматы, UTC+5).
+function nowLine() {
+  const d = new Date(Date.now() + 5 * 3600 * 1000);
+  const dd = String(d.getUTCDate()).padStart(2, '0') + '.' + String(d.getUTCMonth() + 1).padStart(2, '0') + '.' + d.getUTCFullYear();
+  return `СЕГОДНЯШНЯЯ ДАТА: ${dd} (сейчас ${d.getUTCFullYear()} год). Все даты в анкете сравнивай именно с ней, а не с датой из своей памяти. Дата готовности приступить в ближайшие недели или пару месяцев это нормально и не опечатка. Подозрительна только дата в прошлом либо дальше чем через год.\n\n`;
+}
+
 function digits(s) { return String(s || '').replace(/[^\d]/g, ''); }
 function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 function waMessage(name) { const n = (name || '').trim().split(/\s+/)[0] || ''; return `Здравствуйте${n ? ', ' + n : ''}! Меня зовут [ваше имя], я из Sagi. Спасибо за отклик на вакансию, удобно ответить на пару вопросов / созвониться?`; }
@@ -187,7 +195,7 @@ async function screen(vac, name, fullText) {
   try {
     const ar = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 600, system: sys, messages: [{ role: 'user', content: `Вакансия: ${VAC[vac].title}\nКандидат: ${name}\n\nАнкета и ответы:\n${fullText.slice(0, 7000)}` }] }),
+      body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 600, system: nowLine() + sys, messages: [{ role: 'user', content: `Вакансия: ${VAC[vac].title}\nКандидат: ${name}\n\nАнкета и ответы:\n${fullText.slice(0, 7000)}` }] }),
     });
     const ad = await ar.json();
     if (ar.ok) { const txt = (ad.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n'); const m = txt.match(/\{[\s\S]*\}/); if (m) { const o = JSON.parse(m[0]); out = { score: o.score ?? null, verdict: o.verdict || 'Резерв', summary: o.summary || '' }; } }
