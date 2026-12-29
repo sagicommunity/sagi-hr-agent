@@ -1369,10 +1369,12 @@ function openLesson(id,hl){
   const qWrap=$('#lesQuiz'); qWrap.innerHTML='';
   if(m.quiz && m.quiz.length){
     qWrap.innerHTML='<div class="sectitle" style="margin-top:6px">📝 Проверка ('+m.quiz.length+' вопр.)</div>';
-    m.quiz.forEach((q,qi)=>{
+    const shuf=a=>{ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+    shuf(m.quiz.map((q,i)=>i)).forEach((qi,pos)=>{
+      const q=m.quiz[qi];
       const blk=document.createElement('div'); blk.className='qblk';
-      blk.innerHTML='<div class="qq">'+(qi+1)+'. '+q.q+'</div>'+
-        q.options.map((o,oi)=>'<label class="qopt"><input type="radio" name="q'+qi+'" value="'+oi+'"> '+o+'</label>').join('');
+      blk.innerHTML='<div class="qq">'+(pos+1)+'. '+q.q+'</div>'+
+        shuf(q.options.map((o,oi)=>oi)).map(oi=>'<label class="qopt"><input type="radio" name="q'+qi+'" value="'+oi+'"> '+q.options[oi]+'</label>').join('');
       qWrap.appendChild(blk);
     });
     const res=document.createElement('div'); res.id='quizRes'; res.className='quizres'; qWrap.appendChild(res);
